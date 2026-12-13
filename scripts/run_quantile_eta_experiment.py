@@ -134,31 +134,65 @@ def run(input_path: Path, output_dir: Path, test_fraction: float) -> dict[str, A
 
         raw_prediction = pipeline.predict(test[core.FEATURES]).astype(float)
         adjusted_prediction = np.maximum(0.0, raw_prediction + offset)
+
+        # Hierarchical calibration: estimate a group residual offset only when the
+        # disjoint calibration slice has adequate support; sparse groups use global.
+        minimum_group_support = 200
+        calibration_city = calibration["City"].fillna("__MISSING__").astype(str)
+        test_city = test["City"].fillna("__MISSING__").astype(str)
+        city_offsets: dict[str, float] = {}
+        city_support: dict[str, int] = {}
+        for city, indices in calibration_city.groupby(calibration_city).groups.items():
+            mask = calibration_city.index.isin(indices)
+            support = int(mask.sum())
+            city_support[str(city)] = support
+            if support >= minimum_group_support:
+                city_offsets[str(city)] = float(
+                    np.quantile(calibration_residual[mask], alpha, method="higher")
+                )
+        row_offsets = test_city.map(lambda city: city_offsets.get(city, offset)).to_numpy(dtype=float)
+        city_adjusted_prediction = np.maximum(0.0, raw_prediction + row_offsets)
+        fallback_groups = sorted(set(test_city.unique()) - set(city_offsets))
+
         metrics["models"][label] = {
             "alpha": alpha,
             "calibration_offset_minutes": offset,
             "raw": summarize(y_test, raw_prediction, alpha),
             "calibration_adjusted": summarize(y_test, adjusted_prediction, alpha),
+            "city_hierarchical_calibration": {
+                "group_column": "City",
+                "minimum_calibration_support": minimum_group_support,
+                "group_offsets_minutes": city_offsets,
+                "calibration_group_sample_counts": city_support,
+                "groups_using_global_fallback": fallback_groups,
+                "test_metrics": summarize(y_test, city_adjusted_prediction, alpha),
+            },
         }
         prediction_frame[f"{label}_raw_minutes"] = raw_prediction
-        prediction_frame[f"{label}_calibrated_minutes"] = adjusted_prediction
+        prediction_frame[f"{label}_global_calibrated_minutes"] = adjusted_prediction
+        prediction_frame[f"{label}_city_calibrated_minutes"] = city_adjusted_prediction
         joblib.dump(pipeline, output_dir / f"lgbm_{label}_pipeline.joblib", compress=3)
 
-        grouped = test[["City", "order_hour"]].copy()
-        grouped["actual"] = y_test
-        grouped["predicted"] = adjusted_prediction
-        for column in ("City", "order_hour"):
-            for value, group in grouped.groupby(column, dropna=False):
-                if len(group) < 10:
-                    continue
-                slice_rows.append({
-                    "quantile": label,
-                    "slice": column,
-                    "value": str(value),
-                    "sample_count": int(len(group)),
-                    "calibrated_coverage": float(np.mean(group["actual"] <= group["predicted"])),
-                    "calibrated_bias_minutes": float(np.mean(group["predicted"] - group["actual"])),
-                })
+        for strategy, candidate_prediction in (
+            ("global", adjusted_prediction),
+            ("city_hierarchical", city_adjusted_prediction),
+        ):
+            grouped = test[["City", "order_hour"]].copy()
+            grouped["actual"] = y_test
+            grouped["predicted"] = candidate_prediction
+            for column in ("City", "order_hour"):
+                for value, group in grouped.groupby(column, dropna=False):
+                    if len(group) < 10:
+                        continue
+                    slice_rows.append({
+                        "quantile": label,
+                        "calibration_strategy": strategy,
+                        "slice": column,
+                        "value": str(value),
+                        "sample_count": int(len(group)),
+                        "calibrated_coverage": float(np.mean(group["actual"] <= group["predicted"])),
+                        "calibrated_bias_minutes": float(np.mean(group["predicted"] - group["actual"])),
+                    })
 
     write_json(output_dir / "quantile_metrics.json", metrics)
     prediction_frame.to_csv(output_dir / "quantile_predictions_anonymous.csv", index=False)
@@ -171,24 +205,26 @@ def run(input_path: Path, output_dir: Path, test_fraction: float) -> dict[str, A
         "",
         "P75/P80 LightGBM quantile models were fitted on the earlier part of the training window. A single additive residual offset was calibrated on a later, non-overlapping training-window slice, then evaluated on the untouched future test window.",
         "",
-        "| Quantile | Calibration offset (min) | Raw coverage | Adjusted coverage | Adjusted MAE (min) | Adjusted bias (min) | Adjusted pinball loss |",
+        "| Quantile | Global offset (min) | Raw coverage | Global-cal coverage | City-cal coverage | City-cal MAE (min) | City-cal bias (min) |",
         "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for label, result in metrics["models"].items():
         raw = result["raw"]
         adjusted = result["calibration_adjusted"]
+        city_calibrated = result["city_hierarchical_calibration"]["test_metrics"]
         lines.append(
             f"| {label.upper()} | {result['calibration_offset_minutes']:.3f} | "
             f"{raw['coverage']:.3%} | {adjusted['coverage']:.3%} | "
-            f"{adjusted['mae_minutes']:.3f} | {adjusted['mean_signed_error_minutes']:.3f} | "
-            f"{adjusted['pinball_loss']:.3f} |"
+            f"{city_calibrated['coverage']:.3%} | {city_calibrated['mae_minutes']:.3f} | "
+            f"{city_calibrated['mean_signed_error_minutes']:.3f} |"
         )
     lines += [
         "",
         f"Model-training rows: {len(model_train):,}; calibration rows: {len(calibration):,}; test rows: {len(test):,}.",
         f"Calibration window begins: {calibration_cutoff}; test window begins: {test_cutoff}.",
         "",
-        "The additive offset is calibrated globally, not separately by city/hour. Its future-window coverage is an empirical diagnostic, not a guarantee. Segment coverage must be assessed with adequate sample support before any percentile policy can be promoted.",
+        "The global offset uses a later, disjoint calibration slice. A second hierarchical variant estimates a separate City-type residual offset only when that calibration cohort has at least 200 examples; smaller or unseen groups fall back to the global offset.",
+        "These are empirical future-window diagnostics, not guarantees. City-type adjustment does not establish hour-level or production calibration; inspect both calibration strategies in quantile_slice_metrics.csv.",
         "",
     ]
     (output_dir / "quantile_report.md").write_text("\n".join(lines), encoding="utf-8")
