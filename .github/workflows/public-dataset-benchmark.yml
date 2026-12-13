@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "scripts/run_public_dataset_experiment.py"
+      - "scripts/run_quantile_eta_experiment.py"
       - "requirements-research.txt"
       - ".github/workflows/public-dataset-benchmark.yml"
   workflow_dispatch:
@@ -18,7 +19,7 @@ concurrency:
 
 jobs:
   benchmark:
-    name: Audit and benchmark pinned public dataset
+    name: Audit, compare and calibrate pinned public dataset
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -47,14 +48,21 @@ jobs:
           test "$(stat -c%s data/raw/zomato_cleaned.csv)" -gt 1000000
           sha256sum data/raw/zomato_cleaned.csv | tee reports/public_dataset_benchmark/download_sha256.txt
 
-      - name: Audit, train and evaluate
+      - name: Audit, train and evaluate point baseline
         run: |
           python scripts/run_public_dataset_experiment.py \
             --input data/raw/zomato_cleaned.csv \
             --output-dir reports/public_dataset_benchmark \
             --test-fraction 0.20
 
-      - name: Upload sanitized evidence and model artifact
+      - name: Train and calibrate P75/P80 ETA models
+        run: |
+          python scripts/run_quantile_eta_experiment.py \
+            --input data/raw/zomato_cleaned.csv \
+            --output-dir reports/public_dataset_benchmark \
+            --test-fraction 0.20
+
+      - name: Upload sanitized evidence and model artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
