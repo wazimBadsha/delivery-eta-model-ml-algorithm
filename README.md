@@ -26,13 +26,17 @@ The equivalent decomposed form is O2A + FM + WT + LM, where WT = max(0, Prep Tim
 
 ## Current status
 
-**Phase 0 foundation bootstrapped.** The repository contains documentation and a dependency-light Python toolkit for CSV profiling, timezone-aware temporal splitting, a point-in-time feature availability guard, a zone-hour median baseline, ETA composition and tests.
+**Phase 0 engineering foundation implemented.** The repository contains documentation and a dependency-light Python toolkit for CSV profiling, timezone-aware temporal splitting, a point-in-time feature availability guard, a zone-hour median baseline, ETA composition and tests.
+
+The public Zomato dataset cited in the research is a candidate retrospective benchmark, but has not yet been acquired and audited locally. It does not expose all required production stage timestamps. See [Project Status](docs/STATUS.md) and [Public Dataset Assessment](docs/data/PUBLIC_DATASET_ASSESSMENT.md).
 
 No production dataset, trained model, production event feed or deployment environment is included yet. The synthetic fixture is only for smoke testing and must not be used to claim model performance.
 
 ## Roadmap and development
 
 - [Implementation Roadmap](docs/IMPLEMENTATION_ROADMAP.md)
+- [Project Status](docs/STATUS.md)
+- [Public Dataset Assessment](docs/data/PUBLIC_DATASET_ASSESSMENT.md)
 - [Local Development](docs/DEVELOPMENT.md)
 - [Phase 0 Data Contract](docs/data/PHASE_0_DATA_CONTRACT.md)
 
