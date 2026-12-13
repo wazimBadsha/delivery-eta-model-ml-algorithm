@@ -1,43 +1,51 @@
 # Public Dataset Assessment — Zomato Delivery Operations
 
-## Source identified
+## Source and provenance
 
-- Dataset: [Vraj14/zomato_delivery_EDA on Hugging Face](https://huggingface.co/datasets/Vraj14/zomato_delivery_EDA)
-- Dataset card and viewer currently show an MIT license and one train split with approximately 39k rows.
-- Repository file listing shows `zomato_cleaned.csv` at approximately 6.66 MB.
-- The dataset is a cleaned derivative of the Kaggle Zomato delivery operations dataset. Retain attribution to the dataset publisher and the upstream source when using it.
+Two public Hugging Face dataset pages surfaced during the research:
 
-This is a source assessment, not a claim that the CSV has been downloaded or independently inspected in this project. No dataset bytes are committed to Git.
+- [Vraj14/zomato_delivery_EDA](https://huggingface.co/datasets/Vraj14/zomato_delivery_EDA) — an earlier referenced dataset card with a 39k-row training split and MIT metadata.
+- [allenborochin/zomato_delivery_EDA](https://huggingface.co/datasets/allenborochin/zomato_delivery_EDA) — selected for the executable benchmark because its CSV file and upload revision are directly inspectable.
 
-## Fields shown by the current dataset viewer
+The benchmark pins the file revision **`f0dcc5c`** and downloads `zomato_cleaned.csv` from:
 
-`ID`, `Delivery_person_ID`, `Delivery_person_Age`, `Delivery_person_Ratings`, `Restaurant_latitude`, `Restaurant_longitude`, `Delivery_location_latitude`, `Delivery_location_longitude`, `Order_Date`, `Time_Orderd`, `Time_Order_picked`, `Weather_conditions`, `Road_traffic_density`, `Vehicle_condition`, `Type_of_order`, `Type_of_vehicle`, `multiple_deliveries`, `Festival`, `City`, `Time_taken (min)`, `distance_km`, and `delivery_speed`.
+`https://huggingface.co/datasets/allenborochin/zomato_delivery_EDA/resolve/f0dcc5c/zomato_cleaned.csv`
 
-The published card identifies `Time_taken (min)` as the target variable. Its exact timestamp anchors must be checked against the upstream data documentation/notebook before representing this target as order-to-door ETA.
+The selected dataset card declares an MIT license and attributes the upstream source to Kaggle's `saurabhbadole/zomato-delivery-operations-analytics-dataset`. This MIT declaration is the Hugging Face publication's metadata; it should not be treated as independent verification of every upstream right. Preserve attribution and verify upstream terms before redistribution.
 
-## Suitability
+**The CSV is downloaded only inside the ephemeral GitHub Actions runner. Raw data is not committed to this repository.** The experiment artifact records the exact byte size and SHA-256 checksum for the downloaded file.
 
-This dataset is a reasonable candidate for a first retrospective tabular experiment after the data has been acquired, its license/provenance retained and the target semantics checked. It contains useful contextual fields for weather, traffic, coordinates, vehicle, order type, city and multi-delivery status.
+## Dataset card facts
 
-It does **not** provide the operational event history required for the planned production decomposition. In particular, the published field list does not include independent timestamps for courier assignment, courier arrival at restaurant, food-ready, restaurant pickup handover, customer arrival and delivery completion. It therefore cannot supply trustworthy independent labels for O2A, FM, Prep/WT and LM.
+The selected card describes the cleaned derivative as 38,964 rows by 22 columns, with `Time_taken (min)` as the target. Its fields include courier attributes, restaurant/customer coordinates, order date/time, pickup time, weather, traffic, vehicle/order categories, multiple deliveries, city type, an engineered distance and a `delivery_speed` category.
 
-## Leakage and availability review required before modeling
+The same card says the cleaning process removed missing critical weather/traffic/batching values, duplicate rows, zero-coordinate rows and deliveries with distance over 25 km. It reports that courier age/rating missing values were retained. The benchmark independently profiles the pinned CSV rather than assuming the card's counts remain exact.
 
-- `delivery_speed` is defined from the target time in the dataset card. It is target-derived and must be excluded from every prediction feature set.
-- `Time_Order_picked` occurs after order placement. It must not be used for a pre-checkout prediction.
-- Courier identity, age, rating, vehicle condition and multi-delivery count may not be known at pre-checkout. Treat them as unavailable unless a particular prediction timestamp proves otherwise.
-- Weather and traffic must be verified as observed/available at the prediction time, not simply recorded retrospectively.
-- The viewer includes null values and examples where order-time fields appear as fractional-day numbers instead of `HH:MM`; parsing and missing-value semantics need explicit validation.
-- The dataset covers a limited historical period and is not a substitute for current live traffic or launch-city GPS traces.
+## What the data can and cannot support
 
-## Recommended use
+This is a useful retrospective total-time tabular benchmark. It is **not** a stage-labelled operational event dataset. The published columns do not expose independent timestamps for courier assignment, courier arrival at restaurant, food-ready, restaurant pickup handover, customer arrival and delivery completion. Therefore they cannot provide trustworthy independent labels for O2A, FM, Prep/WT and LM.
 
-1. Acquire the CSV into ignored local storage, not Git.
-2. Record the exact upstream revision/date and verify the license and file checksum.
-3. Run `delivery-eta profile` and inspect data quality before cleaning.
-4. Verify `Time_taken (min)` start/end semantics from the upstream notebook/source.
-5. Build a leakage-reviewed **single-target retrospective baseline** only if the target definition is clear.
-6. Use an event-time split after validating date/time construction; do not randomly shuffle rows.
-7. Keep public-data prototype results clearly separate from claims about production ETA accuracy.
+The card names `Time_taken (min)` as the target but does not fully specify the timestamp interval behind it. Experiment metrics must be interpreted conditional on that target semantics; do not describe them as a verified order-to-door or remaining-time measurement without upstream confirmation.
 
-For the complete stage-wise production system, obtain order lifecycle, dispatch assignment/reassignment, restaurant preparation, GPS, pickup and handover event data with source event and ingestion timestamps.
+## Strict pre-checkout feature policy
+
+The experiment treats the task as an order-time/pre-checkout estimate and deliberately excludes:
+
+- `Delivery_person_ID`, age and ratings, plus vehicle condition/type: courier-specific/dispatch information that is not guaranteed to exist at listing/cart prediction time.
+- `Time_Order_picked`: a post-order event.
+- `multiple_deliveries`: a dispatch/batching outcome that may not be known at checkout.
+- `Weather_conditions` and `Road_traffic_density`: the dataset has no feature-availability timestamp proving these retrospective values were observed when the estimate would have been made.
+- `delivery_speed`: target-derived class based on `Time_taken (min)`, direct leakage.
+- Publisher-supplied `distance_km`: recomputed from coordinate columns for a reproducible geospatial feature.
+
+The permitted candidate features are order date/time derived calendar fields, coarse rounded restaurant/customer coordinates, independently recomputed Haversine distance, city type, order type and festival flag. These are a proxy feature set for research, not proven production feature lineage.
+
+## Data-quality edge cases
+
+The dataset card preview contains `Time_Orderd` values represented both as `HH:MM` strings and fractional-day numerics (for example, `0.458333333`). The benchmark parser supports both representations and records parse counts. It constructs local timestamps using `Asia/Kolkata`, a documented assumption based on the all-India scope. Missing or invalid dates/times, invalid coordinates and non-positive/non-numeric targets are excluded and counted in the evidence output.
+
+## Reproducible benchmark
+
+The executable workflow is `.github/workflows/public-dataset-benchmark.yml`. It downloads the pinned source revision, profiles the CSV, builds a chronological 80/20 holdout, compares a city-type/hour median baseline with a LightGBM regression pipeline, writes anonymized predictions and aggregated diagnostics, and stores evidence plus the trained preprocessing/model pipeline as a GitHub Actions artifact for 90 days.
+
+Only sanitized aggregated results and provenance are eligible for permanent repository evidence. Raw CSV data and per-order data remain outside Git.
