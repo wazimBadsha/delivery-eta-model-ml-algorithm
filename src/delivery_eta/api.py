@@ -1,12 +1,13 @@
 """Read-only showcase API for stage-aware ETA scenario calculations."""
 from __future__ import annotations
+
 import json
 from importlib.resources import files
 from typing import Annotated, Literal, Union
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field, confloat, validator
+from pydantic import BaseModel, Field, confloat, field_validator
 
 from .showcase import picked_up_preview, post_assignment_preview, pre_checkout_preview
 
@@ -15,7 +16,19 @@ Minutes = confloat(ge=0, le=360, allow_inf_nan=False)
 
 class _RequestBase(BaseModel):
     """Shared request validation and strict unknown-field handling."""
-    @validator("*", pre=True)
+
+    @field_validator(
+        "order_to_assignment_minutes",
+        "first_mile_minutes",
+        "prep_time_minutes",
+        "last_mile_minutes",
+        "first_mile_remaining_minutes",
+        "prep_remaining_minutes",
+        "last_mile_remaining_minutes",
+        mode="before",
+        check_fields=False,
+    )
+    @classmethod
     def reject_boolean_durations(cls, value: object) -> object:
         if isinstance(value, bool):
             raise ValueError("boolean values are not valid durations")
