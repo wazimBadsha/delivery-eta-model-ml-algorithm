@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101a24">
+  <meta name="description" content="A transparent, stage-aware delivery ETA showcase with a verified retrospective benchmark and interactive scenario calculator.">
+  <title>Delivery ETA Control Room — Research Showcase</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172530;
+      --muted: #667581;
+      --paper: #f4f6f5;
+      --panel: #ffffff;
+      --line: #e1e7e5;
+      --dark: #101a24;
+      --teal: #087f73;
+      --teal-soft: #e4f3f0;
+      --amber-soft: #fff3df;
+      --red-soft: #fff0ed;
+      --shadow: 0 16px 44px rgba(20, 39, 49, .07);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); }
+    a { color: inherit; }
+    .shell { max-width: 1220px; margin: 0 auto; padding: 0 28px 54px; }
+    .topbar { background: var(--dark); color: #edf5f3; }
+    .topbar-inner { max-width: 1220px; min-height: 76px; margin: 0 auto; padding: 0 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 750; letter-spacing: -.02em; }
+    .brand-mark { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: #0f887b; color: white; font-size: 17px; font-weight: 800; }
+    .brand small { display: block; color: #92a4ad; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; margin-top: 3px; }
+    .top-actions { display: flex; align-items: center; gap: 14px; font-size: 12px; color: #b7c4c9; }
+    .status-pill { display: inline-flex; align-items: center; gap: 7px; border: 1px solid rgba(255,255,255,.18); padding: 8px 11px; border-radius: 999px; color: #d5e3df; }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #e7aa52; display: inline-block; }
+    .top-actions a { text-decoration: none; color: #edf5f3; }
+    .hero { margin-top: 28px; padding: 36px 38px; border-radius: 22px; color: #f6fbf8; background: radial-gradient(circle at 82% 20%, rgba(17,139,124,.27), transparent 29%), linear-gradient(120deg, #14232e, #1b3039 72%, #1c4142); box-shadow: var(--shadow); position: relative; overflow: hidden; }
+    .eyebrow { color: #8fcec2; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; font-weight: 800; }
+    h1 { max-width: 710px; margin: 13px 0 12px; font-size: clamp(31px, 4.2vw, 48px); line-height: 1.06; letter-spacing: -.045em; }
+    .hero-copy { color: #c5d2d2; max-width: 700px; font-size: 15px; line-height: 1.65; margin: 0; }
+    .hero-foot { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-top: 25px; }
+    .hero-chip { border: 1px solid rgba(205,232,225,.2); border-radius: 8px; padding: 8px 10px; font-size: 11px; color: #d3e5df; }
+    .section-head { margin: 34px 0 15px; display: flex; align-items: end; justify-content: space-between; gap: 20px; }
+    .section-head h2 { font-size: 19px; margin: 0; letter-spacing: -.025em; }
+    .section-head p { color: var(--muted); font-size: 12px; margin: 5px 0 0; line-height: 1.5; }
+    .eyebrow-dark { color: var(--teal); font-size: 10px; letter-spacing: .13em; text-transform: uppercase; font-weight: 800; margin-bottom: 7px; }
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 13px; }
+    .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 15px; padding: 18px 19px; min-height: 116px; }
+    .kpi-label { color: var(--muted); font-size: 11px; font-weight: 650; }
+    .kpi-value { font-size: 29px; font-weight: 780; letter-spacing: -.045em; margin-top: 10px; color: #172b35; }
+    .kpi-foot { color: #87949b; font-size: 10px; margin-top: 5px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, .8fr); gap: 15px; align-items: stretch; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 17px; box-shadow: 0 4px 18px rgba(20,39,49,.025); }
+    .card-pad { padding: 22px; }
+    .card-title { font-size: 15px; font-weight: 760; letter-spacing: -.02em; margin: 0; }
+    .card-subtitle { color: var(--muted); font-size: 11px; line-height: 1.55; margin: 6px 0 0; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 7px; margin: 20px 0 17px; }
+    .tab { border: 1px solid var(--line); color: #53616b; background: #fafcfb; padding: 9px 11px; border-radius: 9px; cursor: pointer; font: inherit; font-size: 11px; font-weight: 700; }
+    .tab[aria-pressed="true"] { color: #076e64; background: var(--teal-soft); border-color: #b7ded6; }
+    .notice { padding: 10px 12px; border-radius: 9px; background: #f4f7f6; color: #53636a; border: 1px solid #e4ebe8; font-size: 11px; line-height: 1.5; margin-bottom: 15px; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 13px; }
+    label { display: block; font-size: 11px; font-weight: 680; color: #3c4e58; }
+    .field-hint { display: block; font-size: 10px; color: #8a969c; margin-top: 3px; font-weight: 450; }
+    input[type="number"] { width: 100%; margin-top: 7px; border: 1px solid #dbe3e0; background: #fbfcfc; border-radius: 9px; padding: 11px 12px; font: inherit; font-size: 13px; color: var(--ink); outline: none; }
+    input[type="number"]:focus { border-color: #5aa89e; box-shadow: 0 0 0 3px rgba(8,127,115,.11); }
+    .form-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; }
+    .primary { border: 0; border-radius: 9px; background: #087f73; color: white; padding: 11px 16px; font: inherit; font-size: 12px; font-weight: 750; cursor: pointer; }
+    .primary:hover { background: #066f65; }
+    .primary:disabled { opacity: .65; cursor: wait; }
+    .tiny-note { color: #8a969c; font-size: 10px; line-height: 1.45; }
+    .result { background: var(--dark); border-radius: 14px; color: #eff8f4; padding: 18px; margin-top: 18px; min-height: 170px; }
+    .result-top { display: flex; justify-content: space-between; align-items: start; gap: 14px; }
+    .result-label { color: #adc2c0; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; font-weight: 750; }
+    .result-value { font-size: 36px; letter-spacing: -.045em; font-weight: 800; margin-top: 3px; }
+    .result-tag { background: rgba(233,177,87,.14); border: 1px solid rgba(233,177,87,.26); color: #f0c77f; border-radius: 8px; padding: 7px 8px; font-size: 9px; white-space: nowrap; }
+    .result-formula { color: #c4d3d1; font-size: 12px; margin-top: 12px; }
+    .result-detail { color: #91a8a7; font-size: 10px; margin-top: 7px; line-height: 1.55; }
+    .result-error { color: #ffd1c8; }
+    .evidence-list { display: grid; gap: 12px; margin-top: 19px; }
+    .evidence-item { display: grid; grid-template-columns: 42px minmax(0,1fr); gap: 11px; align-items: start; }
+    .evidence-icon { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 11px; display: grid; place-items: center; color: var(--teal); background: #f7fbfa; font-size: 14px; font-weight: 800; }
+    .evidence-item strong { display: block; font-size: 12px; }
+    .evidence-item span { display: block; color: var(--muted); font-size: 10px; line-height: 1.5; margin-top: 3px; }
+    .split-card { padding: 21px 22px; }
+    .compare { margin-top: 18px; }
+    .compare-row { display: grid; grid-template-columns: 99px minmax(0,1fr) 54px; gap: 9px; align-items: center; margin: 12px 0; font-size: 10px; color: #53636b; }
+    .bar-track { background: #edf1ef; border-radius: 20px; height: 9px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: inherit; background: #6ba99f; }
+    .bar-fill.model { background: #147f73; }
+    .bar-fill.warn { background: #d89b45; }
+    .compare-value { text-align: right; font-weight: 750; color: #263a43; font-variant-numeric: tabular-nums; }
+    .divider { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
+    .warning { border: 1px solid #f0d6ad; background: var(--amber-soft); color: #79501d; border-radius: 11px; padding: 13px 14px; font-size: 11px; line-height: 1.55; margin-top: 15px; }
+    .warning strong { display: block; margin-bottom: 4px; }
+    .danger { border-color: #f0c9c2; background: var(--red-soft); color: #7e3833; }
+    .readiness { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 13px; }
+    .readiness-item { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 17px 18px; }
+    .readiness-number { font-size: 10px; color: var(--teal); letter-spacing: .12em; font-weight: 800; }
+    .readiness-item h3 { font-size: 12px; margin: 8px 0 5px; }
+    .readiness-item p { font-size: 10px; line-height: 1.55; color: var(--muted); margin: 0; }
+    .footer { margin-top: 30px; display: flex; justify-content: space-between; align-items: start; gap: 20px; color: #7a888f; font-size: 10px; line-height: 1.6; }
+    .footer-links { display: flex; gap: 13px; flex-wrap: wrap; }
+    .footer a { color: #49635f; text-decoration: none; font-weight: 700; }
+    @media (max-width: 850px) { .layout { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, minmax(0,1fr)); } .readiness { grid-template-columns: 1fr; } }
+    @media (max-width: 560px) {
+      .shell { padding: 0 15px 34px; }
+      .topbar-inner { padding: 0 15px; min-height: 66px; }
+      .top-actions { gap: 8px; }
+      .top-actions a { display: none; }
+      .hero { padding: 26px 22px; border-radius: 17px; margin-top: 16px; }
+      .kpis { gap: 9px; }
+      .kpi { padding: 14px; min-height: 103px; }
+      .kpi-value { font-size: 24px; }
+      .card-pad, .split-card { padding: 17px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .section-head { align-items: start; flex-direction: column; }
+      .footer { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">D</div>
+        <div>Delivery ETA <small>Operations intelligence</small></div>
+      </div>
+      <div class="top-actions">
+        <span class="status-pill"><i class="status-dot"></i> RESEARCH SHOWCASE · NO LIVE FEED</span>
+        <a href="/api/docs">API docs ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <div class="eyebrow">From model experiment to operational product</div>
+      <h1>An ETA you can explain.<br>Before you promise it.</h1>
+      <p class="hero-copy">A stage-aware delivery ETA prototype for business discussions: inspect the verified offline evidence, simulate pre-checkout and in-flight scenarios, and see exactly what needs to connect before a real pilot.</p>
+      <div class="hero-foot">
+        <span class="hero-chip">Stage-aware ETA composition</span>
+        <span class="hero-chip">Temporal benchmark evidence</span>
+        <span class="hero-chip">API-ready integration seam</span>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <div><div class="eyebrow-dark">Evidence at a glance</div><h2>What has actually been measured</h2><p>One pinned public dataset, one chronological holdout, and explicit readiness limits.</p></div>
+      </div>
+      <div class="kpis">
+        <article class="kpi"><div class="kpi-label">Lower MAE vs historical baseline</div><div class="kpi-value" id="kpi-improvement">7.15%</div><div class="kpi-foot">LightGBM · historical holdout</div></article>
+        <article class="kpi"><div class="kpi-label">P80 empirical test coverage</div><div class="kpi-value" id="kpi-p80">80.92%</div><div class="kpi-foot">Global residual calibration · aggregate only</div></article>
+        <article class="kpi"><div class="kpi-label">Audited source records</div><div class="kpi-value" id="kpi-rows">38,964</div><div class="kpi-foot">37,760 timestamp-valid experiment rows</div></article>
+        <article class="kpi"><div class="kpi-label">Live operational feeds connected</div><div class="kpi-value">0</div><div class="kpi-foot">No operator integration is configured</div></article>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <div><div class="eyebrow-dark">Interactive product surface</div><h2>ETA scenario sandbox</h2><p>Change stage durations to demonstrate how the ETA is composed. Every number is an operator-entered illustration, not an ML prediction.</p></div>
+      </div>
+      <div class="layout">
+        <article class="card card-pad">
+          <h3 class="card-title">Calculate a delivery scenario</h3>
+          <p class="card-subtitle">Choose the point in the order lifecycle. Completed stages are removed from the remaining-time calculation.</p>
+          <div class="tabs" role="group" aria-label="Prediction surface">
+            <button class="tab" type="button" data-surface="pre_checkout" aria-pressed="true">Pre-checkout</button>
+            <button class="tab" type="button" data-surface="post_assignment" aria-pressed="false">Courier assigned</button>
+            <button class="tab" type="button" data-surface="picked_up" aria-pressed="false">Picked up</button>
+          </div>
+          <div class="notice" id="surface-notice">Before checkout: courier assignment, first mile, and kitchen preparation are estimated. Dispatch and preparation run in parallel.</div>
+          <form id="eta-form">
+            <div class="form-grid" id="scenario-fields"></div>
+            <div class="form-actions">
+              <button class="primary" type="submit" id="calculate-button">Calculate illustrative ETA →</button>
+              <span class="tiny-note">Inputs: 0–360 minutes per stage</span>
+            </div>
+          </form>
+          <div class="result" aria-live="polite">
+            <div class="result-top">
+              <div><div class="result-label">Scenario remaining ETA</div><div class="result-value" id="eta-value">30 min</div></div>
+              <span class="result-tag">NOT A CUSTOMER PROMISE</span>
+            </div>
+            <div class="result-formula" id="eta-formula">max(4 + 8, 18) + 12 = 30 minutes</div>
+            <div class="result-detail" id="eta-detail">Courier wait: 6 min · Inputs are illustrative, not model-generated.</div>
+          </div>
+        </article>
+
+        <aside class="card split-card">
+          <h3 class="card-title">Why stage awareness matters</h3>
+          <p class="card-subtitle">Preparation can happen while the courier is being assigned and travelling to the restaurant. Adding both paths independently overstates elapsed time.</p>
+          <div class="evidence-list">
+            <div class="evidence-item"><div class="evidence-icon">01</div><div><strong>Pre-checkout</strong><span>Use restaurant and zone-level estimates. Do not depend on a courier who has not yet been assigned.</span></div></div>
+            <div class="evidence-item"><div class="evidence-icon">02</div><div><strong>After assignment</strong><span>Recompute with actual first-mile progress and remaining preparation time. Do not count order-to-assignment again.</span></div></div>
+            <div class="evidence-item"><div class="evidence-icon">03</div><div><strong>After pickup</strong><span>Replace the first-mile assumptions with last-mile route progress and a fresh remaining-time estimate.</span></div></div>
+          </div>
+          <div class="warning"><strong>Model inference is not connected</strong>The sandbox is a deterministic calculator around supplied stage values. It does not call LightGBM, a routing engine, GPS, restaurant systems, or a live feature store.</div>
+        </aside>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <div><div class="eyebrow-dark">Retrospective benchmark</div><h2>Model evidence — useful, but not production proof</h2><p>The figures below are read from the committed benchmark summary and linked back to the underlying experiment reports.</p></div>
+      </div>
+      <div class="layout">
+        <article class="card split-card">
+          <h3 class="card-title">Point-estimate error</h3>
+          <p class="card-subtitle">Mean absolute error on the untouched future test period · lower is better.</p>
+          <div class="compare">
+            <div class="compare-row"><span>Historical</span><div class="bar-track"><div class="bar-fill" id="baseline-bar" style="width:100%"></div></div><span class="compare-value" id="baseline-mae">6.536</span></div>
+            <div class="compare-row"><span>LightGBM</span><div class="bar-track"><div class="bar-fill model" id="lightgbm-bar" style="width:92.9%"></div></div><span class="compare-value" id="lightgbm-mae">6.069</span></div>
+          </div>
+          <div class="warning danger"><strong>Point-estimate coverage: 51.12%</strong>The error-optimized LightGBM point estimate is not a conservative customer promise. Better MAE does not automatically mean reliable SLA coverage.</div>
+          <hr class="divider">
+          <h3 class="card-title">Quantile experiment</h3>
+          <p class="card-subtitle">Global residual calibration on a disjoint earlier slice; coverage measured on the same future holdout.</p>
+          <div class="compare">
+            <div class="compare-row"><span>P75</span><div class="bar-track"><div class="bar-fill warn" id="p75-bar" style="width:76.33%"></div></div><span class="compare-value" id="p75-coverage">76.33%</span></div>
+            <div class="compare-row"><span>P80</span><div class="bar-track"><div class="bar-fill model" id="p80-bar" style="width:80.92%"></div></div><span class="compare-value" id="p80-coverage">80.92%</span></div>
+          </div>
+          <div class="tiny-note">These are empirical aggregate coverage values on one historical test window, not guaranteed compliance rates or per-city calibration.</div>
+        </article>
+
+        <article class="card split-card">
+          <h3 class="card-title">Data quality &amp; support</h3>
+          <p class="card-subtitle">The experiment is reproducible, but the dataset cannot train or validate the operational stage models.</p>
+          <div class="evidence-list">
+            <div class="evidence-item"><div class="evidence-icon">38k</div><div><strong id="audit-summary">38,964 source rows · 37,760 valid timestamps</strong><span>1,204 rows were excluded from the temporal experiment; zero exact duplicate rows were detected.</span></div></div>
+            <div class="evidence-item"><div class="evidence-icon">7.5k</div><div><strong>7,568 future test records</strong><span>Chronological split; the later test period was not used for model fitting or calibration-offset selection.</span></div></div>
+            <div class="evidence-item"><div class="evidence-icon">34</div><div><strong>Semi-Urban: low support</strong><span>Only 17 calibration rows and 34 test rows. P80 coverage was 73.53%; this cohort is not safe to hide inside the aggregate.</span></div></div>
+          </div>
+          <div class="warning"><strong>Stage labels are missing</strong>The public source does not independently timestamp assignment, courier arrival, food-ready, pickup, or customer handover. Stage-specific training would be fabricated without an operator event feed.</div>
+        </article>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <div><div class="eyebrow-dark">The real MVP gate</div><h2>What must connect for a business pilot</h2><p>These are the concrete integration gates between this showcase and a useful operational product.</p></div>
+      </div>
+      <div class="readiness">
+        <article class="readiness-item"><div class="readiness-number">GATE 01 · EVENT DATA</div><h3>Order lifecycle events</h3><p>Order created, assigned, courier arrived, food ready, picked up, delivered and reassigned — with event time, ingestion time, stable IDs and cancellation semantics.</p></article>
+        <article class="readiness-item"><div class="readiness-number">GATE 02 · ROUTING &amp; FEATURES</div><h3>Point-in-time operational signals</h3><p>Courier GPS freshness, restaurant prep status, zone supply, route duration and source provenance. Pre-checkout and post-order feature sets remain separate.</p></article>
+        <article class="readiness-item"><div class="readiness-number">GATE 03 · SHADOW PILOT</div><h3>Measure before displaying</h3><p>Log prediction, displayed promise, model/feature versions and actual delivery. Measure MAE, bias, P75/P80/P90 coverage, slices, ETA revisions and latency before a controlled rollout.</p></article>
+      </div>
+      <div class="warning" style="margin-top:14px"><strong>Release status: demonstration-ready, not customer-promise-ready.</strong> A real operator dataset, agreed event definitions, stage-target validation, adequate cohort support, and shadow-mode results are required before customer-facing use.</div>
+    </section>
+
+    <footer class="footer">
+      <div>Delivery ETA Model · MVP showcase build<br>Benchmark period: 11 Feb – 6 Apr 2022 · Timezone: Asia/Kolkata</div>
+      <div class="footer-links">
+        <a href="https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm">Repository ↗</a>
+        <a href="https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/blob/feat/business-showcase-mvp/docs/MVP_SHOWCASE.md">MVP runbook ↗</a>
+        <a href="/api/docs">API contract ↗</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    const surfaceCopy = {
+      pre_checkout: "Before checkout: courier assignment, first mile, and kitchen preparation are estimated. Dispatch and preparation run in parallel.",
+      post_assignment: "After assignment: order-to-assignment is complete. First-mile travel and remaining kitchen preparation run in parallel; last mile follows pickup.",
+      picked_up: "After pickup: first mile and preparation are complete. Only the remaining last-mile duration is included."
+    };
+
+    const fieldTemplates = {
+      pre_checkout:
+        '<label>Order to assignment (O2A)<span class="field-hint">Estimated minutes</span><input type="number" name="order_to_assignment_minutes" min="0" max="360" step="0.5" value="4" required></label>' +
+        '<label>Courier first mile (FM)<span class="field-hint">Estimated travel to restaurant</span><input type="number" name="first_mile_minutes" min="0" max="360" step="0.5" value="8" required></label>' +
+        '<label>Kitchen preparation<span class="field-hint">Order to food-ready estimate</span><input type="number" name="prep_time_minutes" min="0" max="360" step="0.5" value="18" required></label>' +
+        '<label>Courier last mile (LM)<span class="field-hint">Restaurant to customer estimate</span><input type="number" name="last_mile_minutes" min="0" max="360" step="0.5" value="12" required></label>',
+      post_assignment:
+        '<label>First mile remaining<span class="field-hint">Courier to restaurant · minutes</span><input type="number" name="first_mile_remaining_minutes" min="0" max="360" step="0.5" value="5" required></label>' +
+        '<label>Preparation remaining<span class="field-hint">Food-ready ETA · minutes</span><input type="number" name="prep_remaining_minutes" min="0" max="360" step="0.5" value="12" required></label>' +
+        '<label>Last mile<span class="field-hint">Restaurant to customer · minutes</span><input type="number" name="last_mile_minutes" min="0" max="360" step="0.5" value="10" required></label>',
+      picked_up:
+        '<label>Last mile remaining<span class="field-hint">Route-progress estimate · minutes</span><input type="number" name="last_mile_remaining_minutes" min="0" max="360" step="0.5" value="9.5" required></label>'
+    };
+
+    const form = document.getElementById("eta-form");
+    const fields = document.getElementById("scenario-fields");
+    const notice = document.getElementById("surface-notice");
+    const etaValue = document.getElementById("eta-value");
+    const etaFormula = document.getElementById("eta-formula");
+    const etaDetail = document.getElementById("eta-detail");
+    let activeSurface = "pre_checkout";
+
+    function selectSurface(surface) {
+      activeSurface = surface;
+      fields.innerHTML = fieldTemplates[surface];
+      notice.textContent = surfaceCopy[surface];
+      document.querySelectorAll("[data-surface]").forEach(function(button) {
+        button.setAttribute("aria-pressed", String(button.dataset.surface === surface));
+      });
+    }
+
+    function buildFormula(data) {
+      const stages = data.stage_breakdown_minutes;
+      if (data.surface === "pre_checkout") {
+        return "max(" + stages.order_to_assignment + " + " + stages.first_mile + ", " +
+          stages.prep_time + ") + " + stages.last_mile + " = " +
+          data.estimate_minutes + " minutes";
+      }
+      if (data.surface === "post_assignment") {
+        return "max(" + stages.first_mile_remaining + ", " + stages.prep_remaining +
+          ") + " + stages.last_mile + " = " + data.estimate_minutes + " minutes";
+      }
+      return stages.last_mile_remaining + " = " + data.estimate_minutes + " minutes";
+    }
+
+    function showError(message) {
+      etaValue.textContent = "—";
+      etaFormula.textContent = "Scenario could not be calculated";
+      etaDetail.textContent = message;
+      etaDetail.classList.add("result-error");
+    }
+
+    document.querySelectorAll("[data-surface]").forEach(function(button) {
+      button.addEventListener("click", function() {
+        selectSurface(button.dataset.surface);
+      });
+    });
+
+    form.addEventListener("submit", async function(event) {
+      event.preventDefault();
+      const button = document.getElementById("calculate-button");
+      const values = Object.fromEntries(new FormData(form).entries());
+      const payload = { surface: activeSurface };
+      Object.keys(values).forEach(function(key) { payload[key] = Number(values[key]); });
+      button.disabled = true;
+      button.textContent = "Calculating…";
+      etaDetail.classList.remove("result-error");
+      try {
+        const response = await fetch("/api/v1/eta/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const body = await response.json();
+        if (!response.ok) {
+          const detail = Array.isArray(body.detail) ? body.detail.map(function(item) {
+            return item.msg;
+          }).join("; ") : (body.detail || "Invalid scenario inputs");
+          throw new Error(detail);
+        }
+        etaValue.textContent = body.estimate_minutes + " min";
+        etaFormula.textContent = buildFormula(body);
+        etaDetail.textContent = "Courier wait: " + body.courier_wait_minutes +
+          " min · " + body.interpretation;
+      } catch (error) {
+        showError(error.message || "The API could not calculate this scenario.");
+      } finally {
+        button.disabled = false;
+        button.textContent = "Calculate illustrative ETA →";
+      }
+    });
+
+    async function loadBenchmark() {
+      try {
+        const response = await fetch("/api/v1/benchmark");
+        if (!response.ok) throw new Error("Benchmark API unavailable");
+        const data = await response.json();
+        document.getElementById("kpi-improvement").textContent =
+          data.point_estimate.lightgbm.mae_improvement_percent.toFixed(2) + "%";
+        document.getElementById("kpi-p80").textContent =
+          data.quantiles.p80.coverage_percent.toFixed(2) + "%";
+        document.getElementById("kpi-rows").textContent =
+          data.dataset.source_rows.toLocaleString("en-IN");
+        document.getElementById("baseline-mae").textContent =
+          data.point_estimate.baseline.mae_minutes.toFixed(3);
+        document.getElementById("lightgbm-mae").textContent =
+          data.point_estimate.lightgbm.mae_minutes.toFixed(3);
+        document.getElementById("baseline-bar").style.width = "100%";
+        document.getElementById("lightgbm-bar").style.width =
+          (100 * data.point_estimate.lightgbm.mae_minutes /
+            data.point_estimate.baseline.mae_minutes).toFixed(1) + "%";
+        document.getElementById("p75-coverage").textContent =
+          data.quantiles.p75.coverage_percent.toFixed(2) + "%";
+        document.getElementById("p80-coverage").textContent =
+          data.quantiles.p80.coverage_percent.toFixed(2) + "%";
+        document.getElementById("p75-bar").style.width =
+          data.quantiles.p75.coverage_percent + "%";
+        document.getElementById("p80-bar").style.width =
+          data.quantiles.p80.coverage_percent + "%";
+        document.getElementById("audit-summary").textContent =
+          data.dataset.source_rows.toLocaleString("en-IN") + " source rows · " +
+          data.dataset.valid_order_timestamp_rows.toLocaleString("en-IN") +
+          " valid timestamps";
+      } catch (error) {
+        document.getElementById("audit-summary").textContent =
+          "Benchmark evidence could not be loaded from the API.";
+      }
+    }
+
+    selectSurface("pre_checkout");
+    loadBenchmark();
+  </script>
+</body>
+</html>
