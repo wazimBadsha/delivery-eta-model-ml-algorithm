@@ -102,6 +102,28 @@
     .footer { margin-top: 30px; display: flex; justify-content: space-between; align-items: start; gap: 20px; color: #7a888f; font-size: 10px; line-height: 1.6; }
     .footer-links { display: flex; gap: 13px; flex-wrap: wrap; }
     .footer a { color: #49635f; text-decoration: none; font-weight: 700; }
+    .upload-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(260px,.8fr); gap: 20px; align-items: start; }
+    .upload-label { display: block; font-size: 11px; color: #3c4e58; font-weight: 700; margin-bottom: 8px; }
+    .file-input { width: 100%; border: 1px dashed #b9cac5; border-radius: 10px; background: #f8fbfa; padding: 13px; color: #52636b; font: inherit; font-size: 11px; }
+    .upload-actions { display: flex; align-items: center; gap: 13px; flex-wrap: wrap; margin-top: 13px; }
+    .upload-actions a { color: #087f73; font-size: 11px; font-weight: 750; text-decoration: none; }
+    .upload-note { border: 1px solid #d8e9e4; background: #f2f8f6; border-radius: 11px; padding: 14px; color: #47635f; font-size: 11px; line-height: 1.6; }
+    .audit-message { margin-top: 14px; color: #61717a; font-size: 11px; line-height: 1.5; }
+    .audit-results { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 18px; }
+    .audit-results[hidden] { display: none; }
+    .audit-stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px; margin: 14px 0; }
+    .audit-stat { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: #fbfcfc; }
+    .audit-stat strong { display: block; font-size: 20px; letter-spacing: -.03em; }
+    .audit-stat span { display: block; color: var(--muted); font-size: 10px; margin-top: 4px; }
+    .audit-status { display: inline-flex; border-radius: 7px; padding: 6px 9px; background: #edf2ef; color: #445b54; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+    .audit-status.warnings { background: var(--amber-soft); color: #79501d; }
+    .audit-status.blocked { background: var(--red-soft); color: #7e3833; }
+    .table-scroll { overflow-x: auto; margin-top: 14px; }
+    .audit-table { width: 100%; border-collapse: collapse; font-size: 10px; min-width: 520px; }
+    .audit-table th, .audit-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+    .audit-table th { color: #68777e; font-weight: 750; background: #f8faf9; }
+    .audit-table td { color: #334a53; font-variant-numeric: tabular-nums; }
+    .audit-footnote { color: #75848a; font-size: 10px; line-height: 1.55; margin-top: 12px; }
     @media (max-width: 850px) { .layout { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, minmax(0,1fr)); } .readiness { grid-template-columns: 1fr; } }
     @media (max-width: 560px) {
       .shell { padding: 0 15px 34px; }
@@ -199,6 +221,54 @@
           <div class="warning"><strong>Model inference is not connected</strong>The sandbox is a deterministic calculator around supplied stage values. It does not call LightGBM, a routing engine, GPS, restaurant systems, or a live feature store.</div>
         </aside>
       </div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <div><div class="eyebrow-dark">Operational data readiness</div><h2>Audit a real delivery event export</h2><p>Upload an anonymised lifecycle CSV and see whether your operation captures the timestamps needed for stage-aware ETA modelling.</p></div>
+      </div>
+      <article class="card card-pad">
+        <div class="upload-layout">
+          <div>
+            <h3 class="card-title">Read-only event data audit</h3>
+            <p class="card-subtitle">The audit checks event contract structure, timezone-aware timestamps, event identity, lifecycle completeness, ingestion lag and observed stage support.</p>
+            <form id="event-audit-form">
+              <label class="upload-label" for="event-csv">Operational lifecycle CSV</label>
+              <input class="file-input" id="event-csv" name="file" type="file" accept=".csv,text/csv" required>
+              <div class="upload-actions">
+                <button class="primary" type="submit" id="audit-button">Audit event export →</button>
+                <a href="https://raw.githubusercontent.com/wazimBadSha/delivery-eta-model-ml-algorithm/main/templates/operational_events_template.csv">Download CSV header template ↗</a>
+              </div>
+              <div class="audit-message" id="event-audit-message" role="status" aria-live="polite">CSV limit: 5 MB and 50,000 rows. Upload only pseudonymous operational IDs.</div>
+            </form>
+          </div>
+          <aside class="upload-note">
+            <strong>Privacy boundary</strong><br>
+            The file is processed in memory. Raw rows and identifiers are not persisted or returned. Do not upload customer names, phone numbers, addresses, payment data, free-text notes or precise GPS coordinates. Use pseudonymous order and event IDs.
+          </aside>
+        </div>
+        <div class="audit-results" id="event-audit-results" hidden>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <h3 class="card-title">Operational data quality report</h3>
+            <span class="audit-status" id="audit-quality-status">Audit status</span>
+          </div>
+          <div class="audit-stats">
+            <div class="audit-stat"><strong id="audit-valid-rows">0</strong><span>Valid event rows</span></div>
+            <div class="audit-stat"><strong id="audit-orders">0</strong><span>Distinct orders</span></div>
+            <div class="audit-stat"><strong id="audit-complete">0</strong><span>Complete stage timelines</span></div>
+            <div class="audit-stat"><strong id="audit-invalid">0</strong><span>Invalid rows</span></div>
+          </div>
+          <h4 class="card-title" style="font-size:12px;margin-top:18px">Observed stage support</h4>
+          <div class="table-scroll">
+            <table class="audit-table">
+              <thead><tr><th>Stage</th><th>Supported orders</th><th>P50 min</th><th>P90 min</th></tr></thead>
+              <tbody id="audit-stage-rows"></tbody>
+            </table>
+          </div>
+          <div class="audit-footnote" id="audit-integrity-summary"></div>
+          <div class="audit-footnote" id="audit-limitation-summary"></div>
+        </div>
+      </article>
     </section>
 
     <section>
@@ -355,6 +425,109 @@
       } finally {
         button.disabled = false;
         button.textContent = "Calculate illustrative ETA →";
+      }
+    });
+
+    const eventAuditForm = document.getElementById("event-audit-form");
+    const eventAuditMessage = document.getElementById("event-audit-message");
+    const eventAuditResults = document.getElementById("event-audit-results");
+
+    function displayAuditNumber(value) {
+      return value === null || value === undefined ? "—" : Number(value).toFixed(2);
+    }
+
+    function renderEventAudit(report) {
+      eventAuditResults.hidden = false;
+      const status = document.getElementById("audit-quality-status");
+      status.textContent = report.quality_status;
+      status.className = "audit-status " + report.quality_status;
+      document.getElementById("audit-valid-rows").textContent =
+        report.input.valid_rows.toLocaleString("en-IN");
+      document.getElementById("audit-orders").textContent =
+        report.input.distinct_orders.toLocaleString("en-IN");
+      document.getElementById("audit-complete").textContent =
+        report.order_lifecycle.complete_stage_timelines.toLocaleString("en-IN");
+      document.getElementById("audit-invalid").textContent =
+        report.input.invalid_rows.toLocaleString("en-IN");
+
+      const stageLabels = [
+        ["Order to assignment", "order_to_assignment"],
+        ["Courier first mile", "first_mile"],
+        ["Prep elapsed from order creation", "prep_elapsed_from_order"],
+        ["Restaurant acceptance", "restaurant_acceptance"],
+        ["Kitchen preparation", "kitchen_preparation"],
+        ["Courier wait after arrival and food-ready", "courier_wait"],
+        ["Courier last mile", "last_mile"],
+        ["End to end", "end_to_end"]
+      ];
+      const tbody = document.getElementById("audit-stage-rows");
+      tbody.replaceChildren();
+      stageLabels.forEach(function(entry) {
+        const metrics = report.stage_metrics[entry[1]];
+        const tr = document.createElement("tr");
+        [entry[0], metrics.support.toLocaleString("en-IN"),
+          displayAuditNumber(metrics.p50_minutes), displayAuditNumber(metrics.p90_minutes)
+        ].forEach(function(value) {
+          const td = document.createElement("td");
+          td.textContent = value;
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+
+      const integrity = report.integrity;
+      document.getElementById("audit-integrity-summary").textContent =
+        "Quality checks: " + integrity.duplicate_event_ids + " duplicate event IDs; " +
+        integrity.chronology_violations + " chronology violations; " +
+        integrity.future_or_clock_skewed_events + " event timestamps later than ingestion timestamps. " +
+        "Ingestion lag P50/P95: " +
+        displayAuditNumber(integrity.ingestion_lag_minutes.p50) + " / " +
+        displayAuditNumber(integrity.ingestion_lag_minutes.p95) + " minutes.";
+      document.getElementById("audit-limitation-summary").textContent =
+        report.limitations.join(" ") +
+        " This audit is not a model-training approval or production readiness certificate.";
+    }
+
+    eventAuditForm.addEventListener("submit", async function(event) {
+      event.preventDefault();
+      const fileInput = document.getElementById("event-csv");
+      const file = fileInput.files[0];
+      const button = document.getElementById("audit-button");
+      eventAuditResults.hidden = true;
+      if (!file) {
+        eventAuditMessage.textContent = "Choose a CSV file before starting the audit.";
+        return;
+      }
+      if (!file.name.toLowerCase().endsWith(".csv")) {
+        eventAuditMessage.textContent = "Upload a .csv event export.";
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        eventAuditMessage.textContent = "The file exceeds the 5 MB upload limit.";
+        return;
+      }
+      button.disabled = true;
+      button.textContent = "Auditing…";
+      eventAuditMessage.textContent = "Validating event structure and lifecycle timestamps…";
+      try {
+        const response = await fetch("/api/v1/events/audit", {
+          method: "POST",
+          body: new FormData(eventAuditForm)
+        });
+        const body = await response.json();
+        if (!response.ok) {
+          throw new Error(body.detail || "The event export could not be audited.");
+        }
+        renderEventAudit(body);
+        eventAuditMessage.textContent =
+          "Audit completed. The report contains aggregate diagnostics only; the uploaded rows are not retained.";
+      } catch (error) {
+        eventAuditMessage.textContent =
+          error.message || "The audit could not be completed.";
+      } finally {
+        button.disabled = false;
+        button.textContent = "Audit event export →";
+        fileInput.value = "";
       }
     });
 

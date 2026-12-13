@@ -114,3 +114,40 @@ The repository contains a Dockerfile but no cloud project, credentials, domain, 
 ## Next implementation milestone
 
 Integrate one operator's staging event export behind the documented data contract. Start with a read-only ingestion and event-quality report, then implement point-in-time stage dataset construction. Do not train stage models until the event definitions and timestamp provenance pass review.
+
+## Operational event CSV audit
+
+The showcase can audit one operator's exported lifecycle events without pretending that a public retrospective dataset contains stage labels. Open the Operational data readiness section and upload a pseudonymised CSV, or call the API directly:
+
+~~~bash
+curl -X POST http://localhost:8000/api/v1/events/audit \
+  -F "file=@operational_events.csv"
+~~~
+
+The contract requires these headers:
+
+~~~csv
+order_id,event_id,event_type,event_time,ingested_at,source_system,schema_version
+~~~
+
+event_time and ingested_at must be ISO-8601 timestamps with an explicit timezone offset. Supported event types are:
+
+- order_created
+- restaurant_accepted
+- courier_assigned
+- courier_arrived_restaurant
+- food_ready
+- order_picked_up
+- delivered
+- courier_reassigned
+- cancelled
+
+A header-only CSV template is included at ../templates/operational_events_template.csv. Upload limits are 5 MB and 50,000 non-empty rows.
+
+The audit returns aggregate-only diagnostics: valid/invalid row counts, distinct order count, event counts, duplicate event IDs, cross-order ID collisions, event-time/ingestion-time lag, timestamp chronology violations, lifecycle completeness, ambiguous stage support, and P50/P75/P90 stage durations. It checks structural consistency; it does not validate source business semantics or certify that the data is representative.
+
+Stage intervals are reported only when both endpoint events are present exactly once and ordered in time. The audit uses order-created to first courier assignment for O2A, assignment to courier arrival for first mile, order-created to food-ready for preparation elapsed, max(courier arrival, food-ready) to pickup for courier wait, and pickup to delivery for last mile. Restaurant acceptance and kitchen-preparation sub-intervals are reported separately. These mappings must be reviewed and signed off by the operator before using them as training targets.
+
+**Privacy:** raw rows are processed in memory, not written to disk, and are not returned. Responses do not include order/event identifiers or source row values. Use pseudonymous IDs and never upload names, phone numbers, addresses, payment information, free-text notes or precise GPS coordinates. The service is still a demonstration deployment: use a trusted environment and approved transfer channel for any business data.
+
+An audit marked pass means only that no structural or chronology warnings were found in the uploaded rows. It is not a training-readiness or production-ETA approval. Event semantics, point-in-time feature availability, data retention policy and minimum cohort support still require operator agreement.

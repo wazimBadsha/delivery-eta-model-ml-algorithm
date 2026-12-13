@@ -1,17 +1,19 @@
-"""Read-only showcase API for stage-aware ETA scenario calculations."""
+"""Read-only showcase API for stage-aware ETA scenarios and event audits."""
 from __future__ import annotations
 
 import json
 from importlib.resources import files
 from typing import Annotated, Literal, Union
 
-from fastapi import FastAPI
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, confloat, field_validator
 
+from .event_audit import EventAuditInputError, audit_operational_event_csv
 from .showcase import picked_up_preview, post_assignment_preview, pre_checkout_preview
 
 Minutes = confloat(ge=0, le=360, allow_inf_nan=False)
+MAX_EVENT_UPLOAD_BYTES = 5 * 1024 * 1024
 
 
 class _RequestBase(BaseModel):
@@ -80,10 +82,11 @@ class EtaPreviewResponse(BaseModel):
 app = FastAPI(
     title="Delivery ETA Showcase API",
     description=(
-        "A transparent stage-composition demo. This API does not load a trained model "
-        "or connect to live order, courier, restaurant, GPS, or routing systems."
+        "A transparent stage-composition demo and read-only operational event audit. "
+        "The API does not load a trained model or connect to live order, courier, restaurant, "
+        "GPS, dispatch, or routing systems."
     ),
-    version="0.2.0",
+    version="0.3.0",
     docs_url="/api/docs",
     redoc_url=None,
 )
@@ -151,3 +154,24 @@ def preview_eta(payload: EtaPreviewRequest) -> dict:
         "estimate_type": "illustrative_scenario",
         "customer_promise_eligible": False,
     }
+
+
+@app.post("/api/v1/events/audit")
+async def audit_event_upload(file: UploadFile = File(...)) -> dict:
+    """Audit a pseudonymised event export in memory and return aggregate diagnostics."""
+    try:
+        if not file.filename or not file.filename.lower().endswith(".csv"):
+            raise HTTPException(status_code=415, detail="Upload a .csv event export.")
+        content = await file.read(MAX_EVENT_UPLOAD_BYTES + 1)
+        if len(content) > MAX_EVENT_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"CSV exceeds the {MAX_EVENT_UPLOAD_BYTES // (1024 * 1024)} MB upload limit.",
+            )
+        if not content:
+            raise HTTPException(status_code=400, detail="Uploaded CSV is empty.")
+        return audit_operational_event_csv(content)
+    except EventAuditInputError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        await file.close()

@@ -11,12 +11,12 @@
 - Pinned public dataset downloaded on a hosted runner, byte checksum recorded and quality audit completed.
 - Chronological baseline vs LightGBM experiment completed.
 - P75/P80 LightGBM quantile experiment completed with a separate later calibration window.
-- Sanitized reports, dataset profile, metrics, slice diagnostics, feature importance and checksum committed under \`reports/public_dataset_benchmark/\`.
+- Sanitized reports, dataset profile, metrics, slice diagnostics, feature importance and checksum committed under `reports/public_dataset_benchmark/`.
 - Hosted model pipelines and per-row prediction diagnostics retained in the GitHub Actions artifact for 90 days; raw CSV is not committed.
 
 ## Public dataset benchmark result
 
-Dataset: \`allenborochin/zomato_delivery_EDA\`, file revision \`f0dcc5c\`, 38,964 rows, SHA-256 \`a76ed049cd698b189797b180ffce60dcdad7b45b99729cd171b5562ec585eb0c\`.
+Dataset: `allenborochin/zomato_delivery_EDA`, file revision `f0dcc5c`, 38,964 rows, SHA-256 `a76ed049cd698b189797b180ffce60dcdad7b45b99729cd171b5562ec585eb0c`.
 
 After validating order timestamps, 37,760 records were retained and 1,204 records were excluded due to missing/invalid order-time fields. The chronological holdout contains 30,192 training and 7,568 test rows.
 
@@ -32,19 +32,21 @@ Full aggregate evidence is in [reports/public_dataset_benchmark](../reports/publ
 
 ## Business showcase MVP implemented
 
-The repository now includes a responsive demonstration page, read-only benchmark summary endpoint, and validated scenario API for three order lifecycle surfaces:
+The repository now includes a responsive demonstration page, read-only benchmark summary endpoint, validated scenario API for three order lifecycle surfaces, and a read-only operational event CSV audit that reports data quality and stage support from an operator export:
 
-- Pre-checkout: \`max(O2A + FM, Prep) + LM\`.
-- After assignment: \`max(FM remaining, Prep remaining) + LM\`.
-- After pickup: \`LM remaining\`.
+- Pre-checkout: `max(O2A + FM, Prep) + LM`.
+- After assignment: `max(FM remaining, Prep remaining) + LM`.
+- After pickup: `LM remaining`.
 
-The API uses explicit request/response contracts, rejects invalid durations and unknown fields, and returns \`model_status=not_connected\`, \`estimate_type=illustrative_scenario\`, and \`customer_promise_eligible=false\`. The scenario inputs are illustrative operator-supplied values. The showcase does not invoke the trained LightGBM or quantile artifacts and does not connect to live order, courier, restaurant, GPS, route or dispatch systems.
+The API uses explicit request/response contracts, rejects invalid durations and unknown fields, and returns `model_status=not_connected`, `estimate_type=illustrative_scenario`, and `customer_promise_eligible=false`. The scenario inputs are illustrative operator-supplied values. The showcase does not invoke the trained LightGBM or quantile artifacts and does not connect to live order, courier, restaurant, GPS, route or dispatch systems.
 
-Runbook: [Business Showcase MVP](MVP_SHOWCASE.md). Local run: install \`.[app]\` and start \`uvicorn delivery_eta.api:app --host 127.0.0.1 --port 8000\`. The Dockerfile packages the same app. Cloud hosting is not provisioned.
+Event CSV audit: upload a pseudonymised export through `/api/v1/events/audit` (5 MB / 50,000-row limits). The audit returns aggregate quality and stage-support metrics only; it does not persist or return raw rows or identifiers. The operator must approve event semantics before the intervals become training labels.
+
+Runbook: [Business Showcase MVP](MVP_SHOWCASE.md). Local run: install `.[app]` and start `uvicorn delivery_eta.api:app --host 127.0.0.1 --port 8000`. The Dockerfile packages the same app. Cloud hosting is not provisioned.
 
 ## Not completed — do not imply otherwise
 
-- The dataset target \`Time_taken (min)\` is not fully defined by its source card. The reported error is conditional on that target; it must not be assumed to be a precise remaining-time target.
+- The dataset target `Time_taken (min)` is not fully defined by its source card. The reported error is conditional on that target; it must not be assumed to be a precise remaining-time target.
 - No separately labelled O2A, FM, food-ready, WT, pickup-to-customer LM or handover stage targets.
 - No independent source/ingestion timestamps proving historical availability of weather, traffic or courier attributes.
 - No production order lifecycle feed, GPS stream, routing service, online feature store, model-backed production prediction API or dispatch integration.
@@ -54,4 +56,4 @@ Runbook: [Business Showcase MVP](MVP_SHOWCASE.md). Local run: install \`.[app]\`
 
 ## Next gate
 
-Secure a representative, access-controlled operational event export from one pilot operator. Confirm lifecycle event semantics and event-time/ingestion-time provenance. Begin with a read-only event-quality audit; then build point-in-time stage datasets. Compare stage-specific baselines and LightGBM models on forward-in-time holdouts, with calibration and adequately supported city/zone/time slices. Only after shadow-mode evaluation and operator-approved release gates should predictions influence customer promises or dispatch.
+Secure a representative, access-controlled operational event export from one pilot operator. Run the included read-only CSV audit, confirm lifecycle event semantics and event-time/ingestion-time provenance, then build point-in-time stage datasets. Compare stage-specific baselines and LightGBM models on forward-in-time holdouts, with calibration and adequately supported city/zone/time slices. Only after shadow-mode evaluation and operator-approved release gates should predictions influence customer promises or dispatch.

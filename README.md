@@ -6,7 +6,7 @@ The goal is to build a trustworthy delivery ETA platform, not just a distance-to
 
 ## Business showcase MVP
 
-A local/container-runnable business showcase is now available. It includes a responsive ETA control-room UI, a versioned scenario API, stage-aware ETA composition for pre-checkout/assigned/picked-up states, and a benchmark evidence panel.
+A local/container-runnable business showcase is now available. It includes a responsive ETA control-room UI, a versioned scenario API, stage-aware ETA composition for pre-checkout/assigned/picked-up states, a benchmark evidence panel, and a read-only CSV audit for operator lifecycle-event exports.
 
 **Important:** the scenario calculator uses operator-entered illustrative durations. It does not load the LightGBM/quantile model, connect to live order/GPS/routing feeds, or issue customer promises. The page and API explicitly expose this boundary.
 
@@ -17,7 +17,7 @@ python -m pip install -e ".[app]"
 uvicorn delivery_eta.api:app --host 127.0.0.1 --port 8000
 ~~~
 
-Open http://127.0.0.1:8000. See the Business Showcase MVP runbook for Docker, API examples, benchmark interpretation and business-pilot acceptance gates.
+Open http://127.0.0.1:8000. Use the Operational data readiness section to upload a pseudonymised event CSV and inspect stage coverage. See the Business Showcase MVP runbook for the event contract, Docker, API examples, privacy boundary and business-pilot acceptance gates.
 
 ## Product surfaces
 

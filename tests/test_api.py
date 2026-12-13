@@ -1,7 +1,20 @@
 """HTTP contract tests for the business showcase API."""
 import unittest
+
 from fastapi.testclient import TestClient
+
 from delivery_eta.api import app
+
+EVENT_CSV = (
+    "order_id,event_id,event_type,event_time,ingested_at,source_system,schema_version\n"
+    "ord_private_001,e1,order_created,2026-12-01T10:00:00+05:30,2026-12-01T10:00:02+05:30,oms,v1\n"
+    "ord_private_001,e2,restaurant_accepted,2026-12-01T10:01:00+05:30,2026-12-01T10:01:02+05:30,oms,v1\n"
+    "ord_private_001,e3,courier_assigned,2026-12-01T10:03:00+05:30,2026-12-01T10:03:02+05:30,dispatch,v1\n"
+    "ord_private_001,e4,courier_arrived_restaurant,2026-12-01T10:08:00+05:30,2026-12-01T10:08:02+05:30,dispatch,v1\n"
+    "ord_private_001,e5,food_ready,2026-12-01T10:10:00+05:30,2026-12-01T10:10:02+05:30,oms,v1\n"
+    "ord_private_001,e6,order_picked_up,2026-12-01T10:12:00+05:30,2026-12-01T10:12:02+05:30,dispatch,v1\n"
+    "ord_private_001,e7,delivered,2026-12-01T10:24:00+05:30,2026-12-01T10:24:02+05:30,dispatch,v1\n"
+)
 
 
 class ShowcaseApiTests(unittest.TestCase):
@@ -85,6 +98,32 @@ class ShowcaseApiTests(unittest.TestCase):
                 "surface": "picked_up", "last_mile_remaining_minutes": 8,
                 "courier_id": "must-not-be-accepted",
             },
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_event_audit_returns_aggregate_only(self) -> None:
+        response = self.client.post(
+            "/api/v1/events/audit",
+            files={"file": ("orders.csv", EVENT_CSV.encode(), "text/csv")},
+        )
+        self.assertEqual(response.status_code, 200)
+        report = response.json()
+        self.assertEqual(report["input"]["distinct_orders"], 1)
+        self.assertEqual(report["order_lifecycle"]["complete_stage_timelines"], 1)
+        self.assertFalse(report["privacy"]["raw_rows_persisted"])
+        self.assertNotIn("ord_private_001", response.text)
+
+    def test_event_audit_rejects_non_csv_file_names(self) -> None:
+        response = self.client.post(
+            "/api/v1/events/audit",
+            files={"file": ("orders.json", EVENT_CSV.encode(), "application/json")},
+        )
+        self.assertEqual(response.status_code, 415)
+
+    def test_event_audit_rejects_missing_contract_columns(self) -> None:
+        response = self.client.post(
+            "/api/v1/events/audit",
+            files={"file": ("orders.csv", b"order_id,event_id\n", "text/csv")},
         )
         self.assertEqual(response.status_code, 422)
 
