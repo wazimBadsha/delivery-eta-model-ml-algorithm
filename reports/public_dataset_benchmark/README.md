@@ -31,3 +31,8 @@ The raw public CSV, per-order prediction files and serialized model pipelines ar
 ## Interpretation
 
 This is a retrospective, public-data research benchmark only. The dataset does not establish the event semantics or provide the separate timestamp labels needed to train O2A, FM, Prep/WT and LM independently. Quantile coverage is aggregate empirical coverage on one chronological holdout, not a production or segment-level guarantee.
+
+
+- `city_calibration_report.md` — support-aware calibration method and decision.
+- `city_calibration_metrics.json` — global vs city-hierarchical aggregate metrics, offsets and support.
+- `city_calibration_comparison.csv` — city-type coverage and bias comparisons.

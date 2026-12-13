@@ -1,0 +1,74 @@
+{
+  "experiment": "hierarchical_city_type_quantile_residual_calibration",
+  "dataset_sha256": "a76ed049cd698b189797b180ffce60dcdad7b45b99729cd171b5562ec585eb0c",
+  "calibration_window_rows": 4529,
+  "test_rows": 7568,
+  "minimum_group_calibration_support": 200,
+  "groups_using_global_fallback": ["Semi-Urban"],
+  "calibration_support": {
+    "Metropolitian": 3491,
+    "Urban": 1021,
+    "Semi-Urban": 17
+  },
+  "models": {
+    "p75": {
+      "global": {
+        "coverage": 0.7633456659619451,
+        "mae_minutes": 7.53394980801105,
+        "mean_signed_error_minutes": 5.373795603946864
+      },
+      "city_hierarchical": {
+        "coverage": 0.7622885835095138,
+        "mae_minutes": 7.528681015073938,
+        "mean_signed_error_minutes": 5.362633487064751
+      },
+      "city_offsets_minutes": {
+        "Metropolitian": 0.20006091872619436,
+        "Urban": 0.36508120992438364
+      }
+    },
+    "p80": {
+      "global": {
+        "coverage": 0.8091966173361522,
+        "mae_minutes": 8.264258394005942,
+        "mean_signed_error_minutes": 6.627072712356259
+      },
+      "city_hierarchical": {
+        "coverage": 0.8062896405919662,
+        "mae_minutes": 8.247353266001712,
+        "mean_signed_error_minutes": 6.594843263135149
+      },
+      "city_offsets_minutes": {
+        "Metropolitian": 0.1768227715351216,
+        "Urban": 0.5918860870468627
+      }
+    }
+  },
+  "city_test_coverage": {
+    "p75": {
+      "global": {
+        "Metropolitian": 0.7618160257496188,
+        "Urban": 0.7706928264868179,
+        "Semi-Urban": 0.6764705882352942
+      },
+      "city_hierarchical": {
+        "Metropolitian": 0.7597831611045232,
+        "Urban": 0.7731453096259964,
+        "Semi-Urban": 0.6764705882352942
+      }
+    },
+    "p80": {
+      "global": {
+        "Metropolitian": 0.8065390479417246,
+        "Urban": 0.8203556100551809,
+        "Semi-Urban": 0.7352941176470589
+      },
+      "city_hierarchical": {
+        "Metropolitian": 0.8009486701677113,
+        "Urban": 0.8270999386879215,
+        "Semi-Urban": 0.7352941176470589
+      }
+    }
+  },
+  "interpretation": "City-type calibration redistributes error/coverage but does not improve aggregate coverage. Semi-Urban has too little calibration support and correctly falls back to global offset. Do not promote this strategy as an overall improvement."
+}

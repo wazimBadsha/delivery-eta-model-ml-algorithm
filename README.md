@@ -21,9 +21,9 @@ The equivalent additive form is O2A + FM + WT + LM, where WT = max(0, Prep Time 
 
 **Phase 0 engineering foundation and first public-data benchmark completed.** The repository includes a dependency-light Python toolkit for CSV profiling, timezone-aware temporal splitting, point-in-time availability checks, a baseline model, ETA composition and tests. A pinned public Zomato dataset has been downloaded, audited and used for a chronological LightGBM and P75/P80 quantile experiment.
 
-LightGBM reduced MAE by 7.15% over the city-type/hour median baseline on the historical holdout. Aggregate P75/P80 quantile coverage was 76.33%/80.92% after a global residual calibration offset. These are research-only results, not production validation or customer-promise guarantees.
+LightGBM reduced MAE by 7.15% over the city-type/hour median baseline on the historical holdout. Aggregate P75/P80 quantile coverage was 76.33%/80.92% after a global residual calibration offset. A follow-up city-type calibration experiment did not improve aggregate coverage and was not promoted. These are research-only results, not production validation or customer-promise guarantees.
 
-See [Project Status](docs/STATUS.md), [Implementation Roadmap](docs/IMPLEMENTATION_ROADMAP.md) and [Benchmark Evidence](reports/public_dataset_benchmark/README.md).
+See [Project Status](docs/STATUS.md), [Implementation Roadmap](docs/IMPLEMENTATION_ROADMAP.md) and [Benchmark Evidence](reports/public_dataset_benchmark/README.md) and [City Calibration Experiment](reports/public_dataset_benchmark/city_calibration_report.md).
 
 ## Local development
 

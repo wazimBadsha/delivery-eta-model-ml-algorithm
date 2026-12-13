@@ -28,7 +28,7 @@ After validating order timestamps, 37,760 records were retained and 1,204 record
 
 P75/P80 offsets are calibrated globally on a disjoint late training slice. Coverage is not consistent by every city-type/hour slice; Semi-Urban has only 34 test examples and performs below nominal quantile coverage. This is not enough evidence for customer-facing use.
 
-Full aggregate evidence is in [reports/public_dataset_benchmark](../reports/public_dataset_benchmark/README.md). The final hosted run is [Public Dataset Benchmark](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49108205520); CI is [here](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49108205521).
+Full aggregate evidence is in [reports/public_dataset_benchmark](../reports/public_dataset_benchmark/README.md), including the [city calibration experiment](../reports/public_dataset_benchmark/city_calibration_report.md). The latest hosted benchmark run is [Public Dataset Benchmark](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49108675563); latest CI is [here](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49108675562).
 
 ## Not completed — do not imply otherwise
 
@@ -37,7 +37,7 @@ Full aggregate evidence is in [reports/public_dataset_benchmark](../reports/publ
 - No independent source/ingestion timestamps proving historical availability of weather, traffic or courier attributes.
 - No production order lifecycle feed, GPS stream, routing service, online feature store, prediction API or dispatch integration.
 - No production calibration, live compliance, customer conversion lift or Bengaluru-specific traffic validation.
-- Quantile models are single-target retrospective research prototypes with a global additive calibration offset, not a deployed parametric distribution model.
+- Quantile models are single-target retrospective research prototypes with global or experimental city-type additive residual offsets, not a deployed parametric distribution model. The city-type variant was not promoted because it did not improve aggregate coverage.
 
 ## Next gate
 

@@ -90,3 +90,15 @@ The global calibration adjustment nudges test coverage toward the target levels,
 ## Release decision
 
 **Research prototype only — no customer-facing promotion.** Continue offline work by investigating stronger city/time-slice features and calibrated quantiles, but require representative operational data, verified target semantics, point-in-time feature provenance and adequate segment support before production use.
+
+
+## Follow-up experiment: city-type quantile calibration
+
+A support-aware calibration variant estimated separate City-type residual offsets only when the disjoint calibration cohort contained at least 200 records; otherwise it used the global offset. This did **not** improve aggregate coverage:
+
+| Quantile | Global coverage | City-hierarchical coverage |
+|---|---:|---:|
+| P75 | 76.335% | 76.229% |
+| P80 | 80.920% | 80.629% |
+
+Semi-Urban had only 17 calibration rows and 34 test rows, so it fell back to the global offset and remained under-covered. City-specific offsets slightly shifted coverage between Metropolitian and Urban but did not deliver an aggregate improvement. See [city calibration report](city_calibration_report.md), [metrics](city_calibration_metrics.json) and [slice comparison](city_calibration_comparison.csv). This variant is not promoted.
