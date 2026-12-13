@@ -1,0 +1,55 @@
+# Local Development
+
+## Requirements
+
+- Python 3.11 or newer.
+- No runtime third-party dependencies are required for the initial audit/baseline toolkit.
+
+## Setup
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e .
+```
+
+## Run tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+## Profile a dataset
+
+```bash
+delivery-eta profile /path/to/orders.csv \
+  --timestamp-column order_created_at \
+  --target-column delivery_time_min \
+  --output reports/generated/data-profile.json
+```
+
+CSV timestamp values must be ISO-8601. The profiler separately reports timezone-naive timestamps; they must be normalized using the source system's actual timezone before chronological splitting.
+
+## Evaluate a zone-hour median baseline
+
+The dataset must include a timezone-aware timestamp column, zone column, hour/cohort column and strictly positive target duration.
+
+```bash
+delivery-eta baseline /path/to/orders.csv \
+  --timestamp-column order_created_at \
+  --test-start 2026-01-01T00:00:00+00:00 \
+  --zone-column zone_id \
+  --hour-column order_hour \
+  --target-column delivery_time_min
+```
+
+The cutoff must be selected before looking at test outcomes. Compare all future models on the same temporal holdout. The zone-hour baseline is a sanity benchmark, not evidence of production readiness.
+
+## Synthetic fixture
+
+`tests/fixtures_synthetic_orders.csv` is a tiny synthetic file for CLI smoke testing only. It is not real operational data and must never be used to claim model performance.
+
+## Dataset handling
+
+Keep raw production data outside Git. Use access-controlled storage, document licensing and provenance, minimize retained customer/courier location data and commit only safe schemas or aggregated artifacts after review.
