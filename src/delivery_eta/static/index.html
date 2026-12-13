@@ -512,7 +512,8 @@
       try {
         const response = await fetch("/api/v1/events/audit", {
           method: "POST",
-          body: new FormData(eventAuditForm)
+          headers: { "Content-Type": "text/csv" },
+          body: file
         });
         const body = await response.json();
         if (!response.ok) {

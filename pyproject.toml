@@ -16,7 +16,6 @@ dependencies = []
 app = [
     "fastapi>=0.115,<1",
     "pydantic>=2.9,<3",
-    "python-multipart>=0.0.9,<1",
     "uvicorn>=0.30,<1",
 ]
 test = [

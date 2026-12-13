@@ -121,7 +121,8 @@ The showcase can audit one operator's exported lifecycle events without pretendi
 
 ~~~bash
 curl -X POST http://localhost:8000/api/v1/events/audit \
-  -F "file=@operational_events.csv"
+  -H 'Content-Type: text/csv' \
+  --data-binary @operational_events.csv
 ~~~
 
 The contract requires these headers:

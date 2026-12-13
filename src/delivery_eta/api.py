@@ -5,7 +5,7 @@ import json
 from importlib.resources import files
 from typing import Annotated, Literal, Union
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, confloat, field_validator
 
@@ -157,21 +157,24 @@ def preview_eta(payload: EtaPreviewRequest) -> dict:
 
 
 @app.post("/api/v1/events/audit")
-async def audit_event_upload(file: UploadFile = File(...)) -> dict:
-    """Audit a pseudonymised event export in memory and return aggregate diagnostics."""
-    try:
-        if not file.filename or not file.filename.lower().endswith(".csv"):
-            raise HTTPException(status_code=415, detail="Upload a .csv event export.")
-        content = await file.read(MAX_EVENT_UPLOAD_BYTES + 1)
+async def audit_event_upload(request: Request) -> dict:
+    """Audit a bounded raw CSV request stream and return aggregate-only diagnostics."""
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type not in {"text/csv", "application/csv"}:
+        raise HTTPException(status_code=415, detail="Send the file body with Content-Type: text/csv.")
+
+    content = bytearray()
+    async for chunk in request.stream():
+        content.extend(chunk)
         if len(content) > MAX_EVENT_UPLOAD_BYTES:
             raise HTTPException(
                 status_code=413,
                 detail=f"CSV exceeds the {MAX_EVENT_UPLOAD_BYTES // (1024 * 1024)} MB upload limit.",
             )
-        if not content:
-            raise HTTPException(status_code=400, detail="Uploaded CSV is empty.")
-        return audit_operational_event_csv(content)
+
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded CSV is empty.")
+    try:
+        return audit_operational_event_csv(bytes(content))
     except EventAuditInputError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    finally:
-        await file.close()

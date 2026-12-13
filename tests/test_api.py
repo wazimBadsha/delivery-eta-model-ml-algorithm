@@ -104,7 +104,7 @@ class ShowcaseApiTests(unittest.TestCase):
     def test_event_audit_returns_aggregate_only(self) -> None:
         response = self.client.post(
             "/api/v1/events/audit",
-            files={"file": ("orders.csv", EVENT_CSV.encode(), "text/csv")},
+            content=EVENT_CSV.encode(), headers={"Content-Type": "text/csv"},
         )
         self.assertEqual(response.status_code, 200)
         report = response.json()
@@ -116,16 +116,24 @@ class ShowcaseApiTests(unittest.TestCase):
     def test_event_audit_rejects_non_csv_file_names(self) -> None:
         response = self.client.post(
             "/api/v1/events/audit",
-            files={"file": ("orders.json", EVENT_CSV.encode(), "application/json")},
+            content=EVENT_CSV.encode(), headers={"Content-Type": "application/json"},
         )
         self.assertEqual(response.status_code, 415)
 
     def test_event_audit_rejects_missing_contract_columns(self) -> None:
         response = self.client.post(
             "/api/v1/events/audit",
-            files={"file": ("orders.csv", b"order_id,event_id\n", "text/csv")},
+            content=b"order_id,event_id\n", headers={"Content-Type": "text/csv"},
         )
         self.assertEqual(response.status_code, 422)
+
+    def test_event_audit_enforces_upload_size_limit(self) -> None:
+        response = self.client.post(
+            "/api/v1/events/audit",
+            content=b"x" * (5 * 1024 * 1024 + 1),
+            headers={"Content-Type": "text/csv"},
+        )
+        self.assertEqual(response.status_code, 413)
 
 
 if __name__ == "__main__":
