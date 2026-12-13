@@ -17,7 +17,7 @@ python -m pip install -e ".[app]"
 uvicorn delivery_eta.api:app --host 127.0.0.1 --port 8000
 ~~~
 
-Open http://127.0.0.1:8000. Use the Operational data readiness section to upload a pseudonymised event CSV and inspect stage coverage. See the Business Showcase MVP runbook for the event contract, Docker, API examples, privacy boundary and business-pilot acceptance gates.
+Open http://127.0.0.1:8000. Use the Operational data readiness section to upload a pseudonymised event CSV and inspect stage coverage. A labelled synthetic walkthrough file lets an owner try the audit without using real order data. See the Business Showcase MVP runbook for the event contract, Docker, API examples, privacy boundary and business-pilot acceptance gates.
 
 ## Product surfaces
 

@@ -143,7 +143,7 @@ event_time and ingested_at must be ISO-8601 timestamps with an explicit timezone
 - courier_reassigned
 - cancelled
 
-A header-only CSV template is included at ../templates/operational_events_template.csv. Upload limits are 5 MB and 50,000 non-empty rows.
+A header-only CSV template is included at ../templates/operational_events_template.csv. A separate synthetic-only walkthrough file at ../examples/synthetic_operational_events.csv contains 30 generated orders and 210 generated events; it is explicitly not operator data or a model benchmark. Upload limits are 5 MB and 50,000 non-empty rows.
 
 The audit returns aggregate-only diagnostics: valid/invalid row counts, distinct order count, event counts, duplicate event IDs, cross-order ID collisions, event-time/ingestion-time lag, timestamp chronology violations, lifecycle completeness, ambiguous stage support, and P50/P75/P90 stage durations. It checks structural consistency; it does not validate source business semantics or certify that the data is representative.
 

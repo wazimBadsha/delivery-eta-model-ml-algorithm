@@ -1,5 +1,6 @@
 """Tests for the privacy-conscious operational event audit."""
 import unittest
+from pathlib import Path
 
 from delivery_eta.event_audit import EventAuditInputError, audit_operational_event_csv
 
@@ -33,6 +34,20 @@ class EventAuditTests(unittest.TestCase):
         self.assertFalse(report["privacy"]["raw_rows_persisted"])
         self.assertFalse(report["privacy"]["identifiers_returned"])
         self.assertNotIn("ord_001", str(report))
+
+    def test_synthetic_walkthrough_fixture_has_complete_stage_support(self) -> None:
+        fixture = (
+            Path(__file__).resolve().parents[1]
+            / "examples"
+            / "synthetic_operational_events.csv"
+        )
+        report = audit_operational_event_csv(fixture.read_bytes())
+        self.assertEqual(report["quality_status"], "pass")
+        self.assertEqual(report["input"]["valid_rows"], 210)
+        self.assertEqual(report["input"]["distinct_orders"], 30)
+        self.assertEqual(report["order_lifecycle"]["complete_stage_timelines"], 30)
+        self.assertEqual(report["integrity"]["duplicate_event_ids"], 0)
+        self.assertFalse(report["privacy"]["identifiers_returned"])
 
     def test_rejects_missing_required_columns(self) -> None:
         with self.assertRaises(EventAuditInputError):
