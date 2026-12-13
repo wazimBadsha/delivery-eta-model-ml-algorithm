@@ -26,20 +26,47 @@ The equivalent decomposed form is O2A + FM + WT + LM, where WT = max(0, Prep Tim
 
 ## Current status
 
-**Planning / repository bootstrap.** The repository was empty when the initial implementation roadmap was prepared. The first commit establishes the plan; no production model, dataset, runtime, deployment environment or operational event feed is assumed to exist yet.
+**Phase 0 foundation bootstrapped.** The repository contains documentation and a dependency-light Python toolkit for CSV profiling, timezone-aware temporal splitting, a point-in-time feature availability guard, a zone-hour median baseline, ETA composition and tests.
 
-## Roadmap
+No production dataset, trained model, production event feed or deployment environment is included yet. The synthetic fixture is only for smoke testing and must not be used to claim model performance.
 
-See **[Implementation Roadmap](docs/IMPLEMENTATION_ROADMAP.md)** for:
+## Roadmap and development
 
-- Phase-by-phase scope, deliverables and acceptance gates.
-- Data contracts, feature design and modeling progression.
-- Offline and online evaluation, calibration and customer-experience metrics.
-- Target architecture, rollout strategy, risks and open decisions.
+- [Implementation Roadmap](docs/IMPLEMENTATION_ROADMAP.md)
+- [Local Development](docs/DEVELOPMENT.md)
+- [Phase 0 Data Contract](docs/data/PHASE_0_DATA_CONTRACT.md)
+
+## Run locally
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+python -m unittest discover -s tests -v
+```
+
+Profile a dataset:
+
+```bash
+delivery-eta profile /path/to/orders.csv \
+  --timestamp-column order_created_at \
+  --target-column delivery_time_min
+```
+
+Evaluate the chronological zone-hour baseline:
+
+```bash
+delivery-eta baseline /path/to/orders.csv \
+  --timestamp-column order_created_at \
+  --test-start 2026-01-01T00:00:00+00:00 \
+  --zone-column zone_id \
+  --hour-column order_hour \
+  --target-column delivery_time_min
+```
 
 ## Guiding principles
 
-- Use temporal validation and point-in-time-correct features; do not rely on random train/test splits.
+- Use temporal validation and point-in-time-correct features; do not rely on random split metrics.
 - Keep pre-checkout and post-order feature availability separate.
 - Establish simple baselines before deep or graph models.
 - Combine routing-engine estimates with learned corrections when reliable route data is available.
@@ -48,10 +75,4 @@ See **[Implementation Roadmap](docs/IMPLEMENTATION_ROADMAP.md)** for:
 - Keep raw GPS, customer addresses, credentials, datasets and model artifacts out of Git unless there is an explicit, reviewed reason to version a safe derived artifact.
 - Prefer measured operational value over model complexity.
 
-## Initial development policy
-
-The technology stack, package layout, data store and serving framework will be selected during Phase 0 after the data sources, deployment constraints and expected traffic are inspected. The roadmap deliberately avoids locking in infrastructure that the empty repository and current evidence do not yet justify.
-
-## Research basis
-
-The roadmap is based on the attached Delivery ETA Model deep research report and its referenced work from Uber, DoorDash, Swiggy and published food-delivery prediction studies. See the source list at the end of the implementation roadmap.
+The technology stack beyond the initial Python tooling will be selected after representative data, deployment constraints and runtime requirements are inspected.
