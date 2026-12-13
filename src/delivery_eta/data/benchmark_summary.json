@@ -1,0 +1,61 @@
+{
+  "classification": "retrospective_research_benchmark_only",
+  "source": {
+    "name": "Zomato Delivery Operations public dataset",
+    "repository": "allenborochin/zomato_delivery_EDA",
+    "revision": "f0dcc5c",
+    "sha256": "a76ed049cd698b189797b180ffce60dcdad7b45b99729cd171b5562ec585eb0c",
+    "period": "2022-02-11 through 2022-04-06",
+    "timezone": "Asia/Kolkata"
+  },
+  "dataset": {
+    "source_rows": 38964,
+    "valid_order_timestamp_rows": 37760,
+    "excluded_invalid_order_timestamp_rows": 1204,
+    "duplicate_rows": 0,
+    "train_rows": 30192,
+    "test_rows": 7568
+  },
+  "point_estimate": {
+    "baseline": {
+      "name": "City-type/hour median",
+      "mae_minutes": 6.536,
+      "rmse_minutes": 8.236,
+      "signed_error_minutes": -0.557,
+      "r2": 0.2264
+    },
+    "lightgbm": {
+      "name": "LightGBM L1",
+      "mae_minutes": 6.069,
+      "rmse_minutes": 7.623,
+      "signed_error_minutes": 0.131,
+      "r2": 0.3374,
+      "mae_improvement_percent": 7.15,
+      "promise_coverage_percent": 51.12
+    }
+  },
+  "quantiles": {
+    "p75": {"coverage_percent": 76.33, "mae_minutes": 7.534},
+    "p80": {"coverage_percent": 80.92, "mae_minutes": 8.264}
+  },
+  "segment_warning": {
+    "name": "Semi-Urban",
+    "calibration_rows": 17,
+    "test_rows": 34,
+    "p80_coverage_percent": 73.53,
+    "decision": "retain_global_calibration_reference; do_not_promote_city_specific_variant"
+  },
+  "evidence": {
+    "benchmark_report": "https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/blob/main/reports/public_dataset_benchmark/benchmark_report.md",
+    "quantile_report": "https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/blob/main/reports/public_dataset_benchmark/quantile_report.md",
+    "city_calibration_report": "https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/blob/main/reports/public_dataset_benchmark/city_calibration_report.md"
+  },
+  "limitations": [
+    "The source target event boundaries are incompletely documented.",
+    "The public dataset has no independently labelled O2A, first-mile, food-ready, courier-wait, last-mile, or handover stages.",
+    "The benchmark is historical and does not validate current Bengaluru traffic, live dispatch, or any specific operator.",
+    "The point estimate has only 51.12% empirical promise coverage on the holdout.",
+    "Aggregate P75/P80 coverage does not establish segment-level or production calibration.",
+    "No trained model artifact is served by this showcase."
+  ]
+}

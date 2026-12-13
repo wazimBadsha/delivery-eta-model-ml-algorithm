@@ -4,6 +4,21 @@ A staged, routing-aware and eventually probabilistic delivery-time prediction sy
 
 The goal is to build a trustworthy delivery ETA platform, not just a distance-to-minutes regression model. The system progresses from auditable offline baselines to stage-aware prediction, live post-order updates, calibrated uncertainty and later dispatch integration.
 
+## Business showcase MVP
+
+A local/container-runnable business showcase is now available. It includes a responsive ETA control-room UI, a versioned scenario API, stage-aware ETA composition for pre-checkout/assigned/picked-up states, a benchmark evidence panel, and a read-only CSV audit for operator lifecycle-event exports.
+
+**Important:** the scenario calculator uses operator-entered illustrative durations. It does not load the LightGBM/quantile model, connect to live order/GPS/routing feeds, or issue customer promises. The page and API explicitly expose this boundary.
+
+Run it:
+
+~~~bash
+python -m pip install -e ".[app]"
+uvicorn delivery_eta.api:app --host 127.0.0.1 --port 8000
+~~~
+
+Open http://127.0.0.1:8000. Use the Operational data readiness section to upload a pseudonymised event CSV and inspect stage coverage. See the Business Showcase MVP runbook for the event contract, Docker, API examples, privacy boundary and business-pilot acceptance gates.
+
 ## Product surfaces
 
 1. **Pre-checkout ETA** — an estimate shown on listing/cart screens before a courier is assigned. It must not depend on unavailable courier-specific or live-order features.
@@ -17,24 +32,26 @@ Kitchen preparation and courier dispatch/travel to the restaurant can happen in 
 
 The equivalent additive form is O2A + FM + WT + LM, where WT = max(0, Prep Time - (O2A + FM)). Preparation must not be added independently on top of the parallel dispatch path.
 
-## Current status
+## Current model-research status
 
-**Phase 0 engineering foundation and first public-data benchmark completed.** The repository includes a dependency-light Python toolkit for CSV profiling, timezone-aware temporal splitting, point-in-time availability checks, a baseline model, ETA composition and tests. A pinned public Zomato dataset has been downloaded, audited and used for a chronological LightGBM and P75/P80 quantile experiment.
+**Phase 0 engineering foundation and public-data retrospective benchmark completed.** The repository includes a dependency-light Python toolkit for CSV profiling, timezone-aware temporal splitting, point-in-time availability checks, a baseline model, ETA composition and tests. A pinned public Zomato dataset was downloaded, audited and used for chronological LightGBM and P75/P80 quantile experiments.
 
 LightGBM reduced MAE by 7.15% over the city-type/hour median baseline on the historical holdout. Aggregate P75/P80 quantile coverage was 76.33%/80.92% after a global residual calibration offset. A follow-up city-type calibration experiment did not improve aggregate coverage and was not promoted. These are research-only results, not production validation or customer-promise guarantees.
 
-See [Project Status](docs/STATUS.md), [Implementation Roadmap](docs/IMPLEMENTATION_ROADMAP.md) and [Benchmark Evidence](reports/public_dataset_benchmark/README.md) and [City Calibration Experiment](reports/public_dataset_benchmark/city_calibration_report.md).
+See Project Status, Implementation Roadmap, Benchmark Evidence, City Calibration Experiment and the MVP showcase runbook in the docs and reports folders.
 
 ## Local development
 
-```bash
+~~~bash
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -e .
 python -m unittest discover -s tests -v
-```
+~~~
 
-The public-data benchmark is reproducible through the [GitHub Actions workflow](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/workflows/public-dataset-benchmark.yml). It downloads a pinned CSV, audits it, runs point and quantile experiments, and retains sanitized evidence plus model artifacts in a 90-day workflow artifact. Raw CSV and per-row prediction data are not committed.
+Install optional app dependencies to run the web/API showcase: python -m pip install -e ".[app]".
+
+The public-data benchmark is reproducible through the GitHub Actions workflow. It downloads a pinned CSV, audits it, runs point and quantile experiments, and retains sanitized evidence plus model artifacts in a 90-day workflow artifact. Raw CSV and per-row prediction data are not committed.
 
 ## Guiding principles
 
