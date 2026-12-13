@@ -1,0 +1,45 @@
+{
+  "experiment": "public_zomato_order_time_total_eta_retrospective_benchmark",
+  "prediction_surface": "strict_pre_checkout_order_time_estimate",
+  "target": "Time_taken (min)",
+  "dataset": {
+    "repository": "allenborochin/zomato_delivery_EDA",
+    "revision": "f0dcc5c",
+    "file": "zomato_cleaned.csv",
+    "sha256": "a76ed049cd698b189797b180ffce60dcdad7b45b99729cd171b5562ec585eb0c"
+  },
+  "split": {
+    "strategy": "chronological holdout",
+    "train_rows": 30192,
+    "test_rows": 7568,
+    "test_start": "2022-03-29T20:50:00+05:30",
+    "train_end": "2022-03-29T20:45:00+05:30"
+  },
+  "baseline": {
+    "name": "city_type_hour_median_with_city_and_global_fallback",
+    "metrics": {
+      "mae_minutes": 6.536403276955602,
+      "rmse_minutes": 8.235995785915852,
+      "median_absolute_error_minutes": 5.0,
+      "mean_signed_error_minutes": -0.5574127906976745,
+      "r2": 0.22639861447879472,
+      "promise_coverage_no_buffer": 0.5285412262156448,
+      "sample_count": 7568
+    }
+  },
+  "lightgbm": {
+    "objective": "regression_l1",
+    "metrics": {
+      "mae_minutes": 6.069205335796566,
+      "rmse_minutes": 7.622519654397898,
+      "median_absolute_error_minutes": 5.066069954584313,
+      "mean_signed_error_minutes": 0.13149582461422046,
+      "r2": 0.3373531876609096,
+      "promise_coverage_no_buffer": 0.5112315010570825,
+      "sample_count": 7568
+    },
+    "mae_improvement_over_baseline_percent": 7.147630300079019,
+    "feature_count_before_encoding": 13
+  },
+  "interpretation": "Research benchmark only. Dataset target semantics are not fully specified, and this is not production validation."
+}

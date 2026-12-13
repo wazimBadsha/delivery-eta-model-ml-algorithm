@@ -1,0 +1,16 @@
+feature,importance
+numeric__distance_km,2456
+numeric__order_minute,1652
+numeric__order_hour,1640
+numeric__restaurant_lat_rounded,1609
+numeric__delivery_lat_rounded,1589
+numeric__restaurant_lon_rounded,1559
+numeric__delivery_lon_rounded,1525
+numeric__order_weekday,1182
+categorical__City_Metropolitian,291
+categorical__Type_of_order_Meal,255
+categorical__Type_of_order_Drinks,224
+categorical__Type_of_order_Snack,221
+categorical__City_Urban,176
+categorical__Festival_No,170
+categorical__Type_of_order_Buffet,168

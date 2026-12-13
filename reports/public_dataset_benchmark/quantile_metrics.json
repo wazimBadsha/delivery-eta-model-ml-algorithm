@@ -1,0 +1,61 @@
+{
+  "experiment": "public_zomato_quantile_eta_prototype",
+  "dataset_sha256": "a76ed049cd698b189797b180ffce60dcdad7b45b99729cd171b5562ec585eb0c",
+  "prediction_surface": "strict_pre_checkout_order_time_estimate",
+  "target": "Time_taken (min)",
+  "test_window": {
+    "train_rows": 30192,
+    "test_rows": 7568,
+    "cutoff": "2022-03-29T20:50:00+05:30"
+  },
+  "calibration_window": {
+    "strategy": "chronological holdout from the tail of the training window",
+    "model_train_rows": 25663,
+    "calibration_rows": 4529,
+    "calibration_start": "2022-03-24T15:20:00+05:30",
+    "calibration_end": "2022-03-29T20:45:00+05:30"
+  },
+  "models": {
+    "p75": {
+      "alpha": 0.75,
+      "calibration_offset_minutes": 0.2469978706120557,
+      "raw": {
+        "coverage": 0.7538319238900634,
+        "mae_minutes": 7.406302203270632,
+        "rmse_minutes": 9.260394497462372,
+        "mean_signed_error_minutes": 5.12679773333481,
+        "pinball_loss": 2.4214516683016134,
+        "sample_count": 7568
+      },
+      "calibration_adjusted": {
+        "coverage": 0.7633456659619451,
+        "mae_minutes": 7.53394980801105,
+        "rmse_minutes": 9.399389897387122,
+        "mean_signed_error_minutes": 5.373795603946864,
+        "pinball_loss": 2.423526003018809,
+        "sample_count": 7568
+      }
+    },
+    "p80": {
+      "alpha": 0.8,
+      "calibration_offset_minutes": 0.2990527608243454,
+      "raw": {
+        "coverage": 0.7970401691331924,
+        "mae_minutes": 8.082944361025623,
+        "rmse_minutes": 10.007861621385972,
+        "mean_signed_error_minutes": 6.328019951531915,
+        "pinball_loss": 2.1430661950532377,
+        "sample_count": 7568
+      },
+      "calibration_adjusted": {
+        "coverage": 0.8091966173361522,
+        "mae_minutes": 8.264258394005942,
+        "rmse_minutes": 10.199585798486194,
+        "mean_signed_error_minutes": 6.627072712356259,
+        "pinball_loss": 2.144007383296093,
+        "sample_count": 7568
+      }
+    }
+  },
+  "interpretation": "Aggregate empirical coverage on one chronological holdout; global additive calibration is not a segment-level guarantee or production calibration."
+}

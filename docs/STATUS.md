@@ -1,39 +1,44 @@
 # Project Status
 
-**Current state:** Phase 0 engineering foundation implemented; public-data experiment is being executed as a separate research benchmark.
+**Current state:** Phase 0 engineering foundation and the first public-data retrospective benchmark are implemented and verified. The benchmark is a research milestone, not completion of the production ETA platform.
 
 ## Completed and verified
 
-- Project overview and phased implementation roadmap.
-- Python 3.11+ package layout and installable CLI.
-- CSV profiling for missingness, numeric ranges, malformed row widths, timestamp quality, target validity and optional duplicate detection.
-- Timezone-aware chronological split helper.
-- Point-in-time feature availability guard utility.
-- Zone-hour median baseline with zone-level and global fallbacks.
-- Correct parallel-stage ETA arithmetic and input validation.
-- Unit tests and CI workflow for Python 3.11 and 3.12.
-- GitHub Actions CI passed both supported Python versions, including tests and CLI smoke checks.
+- Project overview, phased implementation roadmap, Phase 0 data contract and local-development guide.
+- Python 3.11+ package, installable CLI and unit tests.
+- CSV profiling, timezone-aware chronological split helper, point-in-time availability guard, zone-hour baseline, fallback logic, ETA arithmetic and regression metrics.
+- GitHub Actions CI passed on Python 3.11 and 3.12.
+- Pinned public dataset downloaded on a hosted runner, byte checksum recorded and quality audit completed.
+- Chronological baseline vs LightGBM experiment completed.
+- P75/P80 LightGBM quantile experiment completed with a separate later calibration window.
+- Sanitized reports, dataset profile, metrics, slice diagnostics, feature importance and checksum committed under `reports/public_dataset_benchmark/`.
+- Hosted model pipelines and per-row prediction diagnostics retained in the GitHub Actions artifact for 90 days; raw CSV is not committed.
 
-## Public-data benchmark scope
+## Public dataset benchmark result
 
-The first public dataset experiment is a **single-target, order-time retrospective ETA benchmark** using the pinned Zomato cleaned CSV documented in [PUBLIC_DATASET_ASSESSMENT.md](data/PUBLIC_DATASET_ASSESSMENT.md). It compares a city-type/hour median baseline with LightGBM on a chronological holdout. It excludes post-order courier/pickup fields, weather/traffic without feature-availability proof, batching outcomes and the target-derived `delivery_speed` field.
+Dataset: `allenborochin/zomato_delivery_EDA`, file revision `f0dcc5c`, 38,964 rows, SHA-256 `a76ed049cd698b189797b180ffce60dcdad7b45b99729cd171b5562ec585eb0c`.
 
-This dataset does not contain stage-level operational timestamps. Results cannot validate O2A/FM/Prep/WT/LM production models, live GPS, current traffic, dispatch optimization, calibration or business lift.
+After validating order timestamps, 37,760 records were retained and 1,204 records were excluded due to missing/invalid order-time fields. The chronological holdout contains 30,192 training and 7,568 test rows.
 
-## Evidence and data handling
+- City-type/hour median baseline: MAE 6.536 min; RMSE 8.236 min.
+- LightGBM L1 baseline: MAE 6.069 min; RMSE 7.623 min; 7.15% lower MAE than the historical baseline.
+- LightGBM point estimate coverage: 51.12%; not suitable as a conservative delivery promise.
+- P75 quantile prototype: adjusted aggregate coverage 76.33%; MAE 7.534 min.
+- P80 quantile prototype: adjusted aggregate coverage 80.92%; MAE 8.264 min.
 
-- Dataset revision and byte-level SHA-256 are recorded in the benchmark outputs.
-- Raw dataset and per-order identifiers/locations are not committed to Git.
-- The GitHub Actions run stores sanitized reports, aggregate diagnostics and a model pipeline artifact for 90 days.
-- A sanitized benchmark summary may be committed after the run has completed and its metrics/evidence have been inspected.
+P75/P80 offsets are calibrated globally on a disjoint late training slice. Coverage is not consistent by every city-type/hour slice; Semi-Urban has only 34 test examples and performs below nominal quantile coverage. This is not enough evidence for customer-facing use.
 
-## Not completed
+Full aggregate evidence is in [reports/public_dataset_benchmark](../reports/public_dataset_benchmark/README.md). The final hosted run is [Public Dataset Benchmark](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49108205520); CI is [here](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49108205521).
 
-- No production order lifecycle data feed, GPS stream or dispatch event history.
-- No stage-wise model labels for O2A, FM, food-ready, WT or LM.
-- No production serving API, routing adapter, online feature store or dispatch integration.
-- No verified production compliance, calibration, conversion lift or customer-visible ETA results.
+## Not completed — do not imply otherwise
+
+- The dataset target `Time_taken (min)` is not fully defined by its source card. The reported error is conditional on that target; it must not be assumed to be a precise remaining-time target.
+- No separately labelled O2A, FM, food-ready, WT, pickup-to-customer LM or handover stage targets.
+- No independent source/ingestion timestamps proving historical availability of weather, traffic or courier attributes.
+- No production order lifecycle feed, GPS stream, routing service, online feature store, prediction API or dispatch integration.
+- No production calibration, live compliance, customer conversion lift or Bengaluru-specific traffic validation.
+- Quantile models are single-target retrospective research prototypes with a global additive calibration offset, not a deployed parametric distribution model.
 
 ## Next gate
 
-Review the real public-data run, its SHA-256, data-quality counts, temporal cutoff, feature exclusions, slice metrics and LightGBM-vs-baseline results. Only promote to further offline modeling if the evaluation is valid and the model has adequate performance by major slices. Keep public benchmark evidence distinct from production evidence.
+Secure representative operational event data with lifecycle timestamps and event-time/ingestion-time provenance. Verify target semantics with the owning system. Then create stage-specific datasets, validate point-in-time feature availability and compare stage-wise LightGBM and quantile baselines using forward-in-time holdouts and adequately supported city/zone/time slices. Until then, retain the public benchmark as research evidence only.

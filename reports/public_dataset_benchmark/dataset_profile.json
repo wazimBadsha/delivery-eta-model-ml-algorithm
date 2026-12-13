@@ -1,0 +1,64 @@
+{
+  "dataset_name": "Zomato Delivery Operations - cleaned public derivative",
+  "source_repository": "allenborochin/zomato_delivery_EDA",
+  "source_revision": "f0dcc5c",
+  "source_file": "zomato_cleaned.csv",
+  "source_url": "https://huggingface.co/datasets/allenborochin/zomato_delivery_EDA/resolve/f0dcc5c/zomato_cleaned.csv",
+  "license_declared_by_dataset_card": "MIT",
+  "upstream_attribution": "Kaggle: saurabhbadole/zomato-delivery-operations-analytics-dataset",
+  "sha256": "a76ed049cd698b189797b180ffce60dcdad7b45b99729cd171b5562ec585eb0c",
+  "file_size_bytes": 6662704,
+  "raw_rows": 38964,
+  "raw_columns": 22,
+  "duplicate_rows_before_filtering": 0,
+  "rows_retained_for_experiment": 37760,
+  "rows_excluded": 1204,
+  "timestamp_parse_kinds": {
+    "hhmm": 34619,
+    "fractional_day": 3141,
+    "invalid": 369,
+    "missing": 835
+  },
+  "valid_timestamp_rows": 37760,
+  "valid_coordinate_rows": 38964,
+  "valid_positive_target_rows": 38964,
+  "timestamp_start": "2022-02-11T08:10:00+05:30",
+  "timestamp_end": "2022-04-06T23:55:00+05:30",
+  "timezone_assumption": "Asia/Kolkata",
+  "missing_values_by_source_column": {
+    "Delivery_person_Age": 1019,
+    "Delivery_person_Ratings": 1055,
+    "Time_Orderd": 835
+  },
+  "target_summary_minutes": {
+    "count": 37760,
+    "min": 10.0,
+    "median": 26.0,
+    "mean": 26.625052966101695,
+    "max": 54.0
+  },
+  "recomputed_distance_summary_km": {
+    "count": 37760,
+    "min": 1.465069428868147,
+    "median": 9.219704394304737,
+    "mean": 9.74540105954822,
+    "max": 20.969518344379434
+  },
+  "pre_checkout_features": [
+    "order_hour", "order_minute", "order_weekday", "order_month", "is_weekend",
+    "distance_km", "restaurant_lat_rounded", "restaurant_lon_rounded",
+    "delivery_lat_rounded", "delivery_lon_rounded", "City", "Type_of_order", "Festival"
+  ],
+  "explicitly_excluded_features": [
+    "Delivery_person_Age", "Delivery_person_ID", "Delivery_person_Ratings", "ID",
+    "Road_traffic_density", "Time_Order_picked", "Time_Order_picked",
+    "Time_taken (min)", "Type_of_vehicle", "Vehicle_condition",
+    "Weather_conditions", "delivery_speed", "multiple_deliveries"
+  ],
+  "limitations": [
+    "The dataset card does not fully define the event interval represented by Time_taken (min).",
+    "The dataset lacks separate O2A, FM, food-ready, wait-time, pickup and customer-handover labels.",
+    "The dataset lacks source event/ingestion timestamps proving availability of retrospective weather, traffic and courier attributes.",
+    "The data is historical and not a live traffic or production dispatch benchmark."
+  ]
+}
