@@ -30,6 +30,9 @@ from .mongodb_store import (
     create_mongo_event_store,
 )
 from .showcase import picked_up_preview, post_assignment_preview, pre_checkout_preview
+from .runtime_config import RuntimeSettings
+from .serving import EtaPredictionService
+from .stage_training import load_model_bundle
 
 Minutes = confloat(ge=0, le=360, allow_inf_nan=False)
 MAX_EVENT_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -102,6 +105,18 @@ class EtaPreviewResponse(BaseModel):
     interpretation: str
 
 
+class StagePredictionRequest(_RequestBase):
+    stage_features: dict[str, dict[str, float | str]] = Field(min_length=5, max_length=5)
+
+    @field_validator("stage_features")
+    @classmethod
+    def require_all_stage_feature_sets(cls, value: dict[str, dict[str, float | str]]) -> dict[str, dict[str, float | str]]:
+        required = {"O2A", "FM", "Prep", "WT", "LM"}
+        if set(value) != required:
+            raise ValueError("stage_features must contain exactly O2A, FM, Prep, WT and LM.")
+        return value
+
+
 class LifecycleEventRequest(_RequestBase):
     """Minimal event envelope; direct identifiers and unreviewed payloads are not accepted."""
 
@@ -127,23 +142,34 @@ async def lifespan(application: FastAPI):
     application.state.event_store = None
     application.state.database_status = "disabled"
     application.state.ingestion_token = None
+    application.state.eta_predictor = None
 
-    settings = MongoSettings.from_env()
+    runtime_settings = RuntimeSettings.from_env()
+    application.state.runtime_settings = runtime_settings
+    settings = MongoSettings.from_env({
+        "MONGODB_URI": runtime_settings.mongodb_uri or "",
+        "MONGODB_DATABASE": runtime_settings.database,
+    })
+
+    if runtime_settings.model_bundle_path:
+        with open(runtime_settings.model_bundle_path, encoding="utf-8") as handle:
+            bundle_metadata = json.load(handle)
+        models = load_model_bundle(runtime_settings.model_bundle_path)
+        application.state.eta_predictor = EtaPredictionService(
+            models,
+            str(bundle_metadata["model_version"]),
+            str(bundle_metadata["snapshot_sha256"]),
+        )
+
     if settings is None:
         yield
         return
-
-    ingestion_token = os.getenv("DELIVERY_ETA_INGESTION_TOKEN")
-    if ingestion_token and len(ingestion_token) < 32:
-        raise MongoConfigurationError(
-            "DELIVERY_ETA_INGESTION_TOKEN must contain at least 32 characters."
-        )
 
     client, event_store = create_mongo_event_store(settings)
     application.state.mongo_client = client
     application.state.event_store = event_store
     application.state.database_status = "connected"
-    application.state.ingestion_token = ingestion_token
+    application.state.ingestion_token = runtime_settings.ingestion_token
 
     try:
         yield
@@ -152,6 +178,7 @@ async def lifespan(application: FastAPI):
         application.state.mongo_client = None
         application.state.event_store = None
         application.state.database_status = "disconnected"
+        application.state.eta_predictor = None
 
 
 app = FastAPI(
@@ -170,6 +197,7 @@ app.state.mongo_client = None
 app.state.event_store = None
 app.state.database_status = "disabled"
 app.state.ingestion_token = None
+app.state.eta_predictor = None
 
 
 def _benchmark_summary() -> dict:
@@ -196,7 +224,7 @@ def health() -> dict[str, str | bool]:
     return {
         "status": "ok",
         "service": "delivery-eta-showcase",
-        "model_status": "not_connected",
+        "model_status": "loaded" if getattr(app.state, "eta_predictor", None) else "not_connected",
         "live_data_connected": False,
         "database_status": getattr(app.state, "database_status", "disabled"),
         "event_ingestion_enabled": bool(
@@ -204,6 +232,31 @@ def health() -> dict[str, str | bool]:
             and getattr(app.state, "ingestion_token", None)
         ),
     }
+
+
+@app.get("/readyz")
+def readiness() -> dict[str, str | bool]:
+    runtime = getattr(app.state, "runtime_settings", None)
+    database_required = bool(runtime and runtime.require_database)
+    database_ready = not database_required or getattr(app.state, "database_status", "disabled") == "connected"
+    model_ready = getattr(app.state, "eta_predictor", None) is not None
+    if not (database_ready and model_ready):
+        raise HTTPException(
+            status_code=503,
+            detail={"status": "not_ready", "database_ready": database_ready, "model_ready": model_ready},
+        )
+    return {"status": "ready", "database_ready": database_ready, "model_ready": model_ready}
+
+
+@app.post("/api/v1/eta/predict")
+def predict_eta(payload: StagePredictionRequest, request: Request) -> dict:
+    predictor = getattr(request.app.state, "eta_predictor", None)
+    if predictor is None:
+        raise HTTPException(status_code=503, detail="A verified five-stage model bundle is not loaded.")
+    try:
+        return predictor.predict(payload.stage_features)
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="Stage feature values do not match the registered model contract.") from None
 
 
 @app.get("/api/v1/benchmark")

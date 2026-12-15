@@ -34,9 +34,9 @@ It verifies the snapshot checksum, row count and source/event mappings before ru
 
 Kitchen preparation and courier dispatch/travel to the restaurant can happen in parallel:
 
-**ETA = max(O2A + FM, Prep Time) + LM**
+**ETA = O2A + max(FM, Prep) + WT + LM**
 
-The equivalent additive form is O2A + FM + WT + LM, where WT = max(0, Prep Time - (O2A + FM)). Preparation must not be added independently on top of the parallel dispatch path.
+O2A is order creation to restaurant acceptance. FM is the elapsed first-mile leg from restaurant acceptance to courier arrival (including courier assignment delay and travel); Prep is restaurant acceptance to food readiness. FM and Prep run in parallel after acceptance. WT is the residual wait from the later of courier arrival and food readiness until pickup. LM is pickup to customer handover.
 
 ## Current model-research status
 
@@ -67,3 +67,28 @@ The public-data benchmark is reproducible through the GitHub Actions workflow. I
 - Run new models in shadow mode before exposing predictions to customers or dispatch.
 - Keep raw GPS, customer addresses, credentials, datasets and model artifacts out of Git unless there is an explicit, reviewed reason to version a safe derived artifact.
 - Prefer measured operational value over model complexity.
+
+
+## Phase 0–5 engineering modules
+
+The next engineering slice adds a synthetic-only operator onboarding smoke test, fail-fast runtime secret loading, Terraform for a collection-scoped Atlas runtime identity, point-in-time O2A/FM/Prep/WT/LM dataset construction and five separate ridge models, a model-backed inference contract, quantile calibration and promise-window policy, late-event/GPS/routing primitives, constrained courier assignment/batching, a versioned file model registry, drift/health/retraining decision utilities and resilience controls.
+
+Run the synthetic intake flow:
+
+```bash
+delivery-eta-onboard --output-dir /tmp/delivery-eta-synthetic --orders 12
+```
+
+Train from a prepared point-in-time dataset JSON:
+
+```bash
+delivery-eta-train /secure/datasets/point-in-time.json \
+  --validation-start 2026-10-20T00:00:00+00:00 \
+  --test-start 2026-10-27T00:00:00+00:00 \
+  --model-version stage-v1 --artifact artifacts/models/stage-v1.json \
+  --report artifacts/reports/stage-v1.json
+```
+
+The five-stage serving route is enabled only when `DELIVERY_ETA_MODEL_BUNDLE_PATH` points to a valid bundle. It returns a point estimate and keeps customer-promise eligibility disabled until independent calibration and SLA gates are satisfied. See [Phase 0–5 Runbook](docs/operations/PHASE_0_TO_5_RUNBOOK.md).
+
+**Boundary:** synthetic/contract runs are engineering evidence, not operator data. The Atlas Terraform is not applied, no least-privilege user has been created, and no real operator records have been ingested. See [Project Status](docs/STATUS.md).

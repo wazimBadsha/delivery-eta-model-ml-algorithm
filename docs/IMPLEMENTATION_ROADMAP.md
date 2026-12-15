@@ -1,35 +1,36 @@
-## Verified implementation snapshot — 16 December 2026
+## Verified implementation snapshot — 16 December 2026 (updated after PR #15 CI)
 
-This snapshot supersedes the original "Initial repository state" as a description of the repository's current state. The historical planning assumptions below are retained as the original plan, not as a current progress report.
+This status distinguishes merged `main` from the unmerged Phase 0–5 implementation branch. Do not count a feature branch as delivered until CI is green and its PR is merged.
 
-### Current delivery state (verified against `main`)
+### Verified `main` state
 
-| Workstream | Evidence-backed state | Not yet demonstrated |
+- PR #12 MongoDB operational event ingestion merged at `e300a6402257fbc3097f2ced5cf72d037e2f1242`.
+- PR #14 manifest-bound operator snapshot audit merged at `7553fafc1cef67336b1f91ee970fc3218787761d`.
+- PR #14 pull-request and post-merge push CI succeeded on Python 3.11 and 3.12.
+- Atlas has seven collections, 22 indexes and zero documents.
+- No genuine operator snapshot has been onboarded; Phase 0 data acceptance remains open.
+
+### Feature branch under review
+
+`feat/end-to-end-eta-platform-v1` contains synthetic onboarding, fail-fast secret loading, collection-scoped Atlas Terraform, point-in-time five-stage models and training CLI, model-backed inference API, probabilistic calibration/promise policy, event/GPS/routing primitives, dispatch/batching, a local registry, monitoring and resilience utilities. PR #15 is CI-verified on Python 3.11 and 3.12 (114 unit/API tests per matrix, synthetic onboarding, profiler, temporal baseline, benchmark packaging, Terraform validation and Docker build). The current merge state is tracked by PR #15; do not interpret this contract CI as live operator or production evidence.
+
+### Gate interpretation
+
+| Gate | Current classification | Dependency still open |
 |---|---|---|
-| Repository bootstrap | Python package/CLI, tests, CI for Python 3.11/3.12, Docker build | Production deployment/operations |
-| Public-data research | Pinned public dataset audit, temporal holdout, zone-hour baseline, total-time LightGBM and P75/P80 experiments, reports | Stage-wise operator-valid labels or production generalisation |
-| Showcase | UI, illustrative stage arithmetic, benchmark endpoint, read-only CSV audit, synthetic walkthrough | Model-backed inference, live events/GPS/routing |
-| Event audit | Versioned narrow CSV contract, timezone checks, duplicate/cross-order detection, lifecycle warnings, aggregate-only report, tests | Operator-approved semantics, real-data representativeness |
-| Phase 0 data foundation | Engineering scaffold, provisional contract, intake-manifest validator, MongoDB lifecycle ingestion and manifest-bound local snapshot audit with aggregate evidence persistence | Representative operator export, independently verified approvals, a real snapshot-audit result, event semantic sign-off, point-in-time feature lineage and leakage-verified stage datasets |
-| Phase 1 stage modelling | Retrospective total-time research baseline exists | O2A/FM/Prep/WT/LM training datasets and separate stage models |
-| Phase 2 real-time routing | Design only | Routing adapter, GPS/event ingestion, state machine, online features, shadow inference |
-| Phase 3 probabilistic production | P75/P80 research experiment only | Production calibration, segment support gates, promise policy and monitoring |
-| Phase 4 dispatch | Design only | Assignment/batching optimization and controlled experiments |
-| Phase 5 production hardening | CI/container foundation only | Registry, retraining/promotion, SLOs, drift, privacy operations and rollout controls |
+| Gate 0A / PR #14 | **VERIFIED LIVE / MERGED** | None |
+| Gate 0B | **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** | Atlas custom role/user apply, runtime secrets, real operator export and independent approvals |
+| Phase 1 | **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** | Approved point-in-time operator dataset, segment-level validation and real calibration support |
+| Phase 2 | **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** for event reducer/GPS/routing fallback/update contracts | Live OMS/dispatch/GPS persistence and traffic-aware routing provider |
+| Phase 3 | **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** for quantile metrics and gated promise policy | Real disjoint calibration data and SLA owner sign-off |
+| Phase 4 | **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** for bounded assignment and 2–3 order candidate optimizer | Live fleet, route matrices, capacity/freshness and marketplace objective inputs |
+| Phase 5 | **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** for model serving/registry gates/monitoring/resilience primitives | Shared registry, alerting/retraining scheduler, deployment secrets and operational SLO sign-off |
 
-### Phase gates and progress interpretation
-
-- **Bootstrap/research milestone:** completed and evidenced.
-- **Business showcase MVP:** implemented and present on `main`; illustrative only.
-- **Phase 0 overall:** **in progress / blocked at operator-data gate**. The repository now contains a bounded, manifest-bound snapshot verifier and optional aggregate-only audit evidence persistence, but no genuine operator snapshot has been supplied or audited. It is incorrect to mark Phase 0 fully complete merely because repository bootstrap, MongoDB integration and public-data benchmarking are implemented.
-- **Phase 1:** **not started for the intended stage-wise operator-data models**. The total-time LightGBM experiment is a research prototype, not completion of stage-wise ETA modelling.
-- **Phases 2–5:** design/planned; no production implementation evidenced on `main`.
-
-No percentage-complete figure is published because the roadmap has no weighted, measurable task denominator. Report completed deliverables and open acceptance gates instead.
+**No overall completion percentage is published.** The roadmap has no weighted task denominator, and external data/approval dependencies cannot be estimated as engineering tasks.
 
 ### Source-of-truth rule
 
-For current progress, use merged code on `main`, tests and CI evidence, benchmark artifacts, and explicit phase acceptance criteria. Open PRs and feature branches are not delivered work. A PR marked conflicted is not evidence of missing functionality until its changed paths are compared with `main`. Synthetic fixtures and public retrospective data are never counted as operator data.
+Use merged code on `main`, GitHub Actions evidence, Atlas read-backs and approved operator records as evidence. Feature branches are not production status. Synthetic fixtures and public retrospective data are never treated as operator data or production model evidence.
 
 ---
 
@@ -79,21 +80,17 @@ Accuracy alone is not the release criterion.
 
 The fundamental formulation is:
 
-**ETA = max(O2A + FM, Prep Time) + LM**
+**ETA = O2A + max(FM, Prep Time) + WT + LM**
 
 Where:
 
-- **O2A — Order to Assignment:** order placement to courier assignment.
-- **FM — First Mile:** assigned courier travel to the restaurant.
-- **Prep Time:** order placement/confirmation to food readiness, measured using the agreed event definition.
-- **WT — Wait Time:** residual courier wait after arrival, calculated as max(0, Prep Time - (O2A + FM)).
-- **LM — Last Mile:** restaurant departure to customer handover, including route and handover friction.
+- **O2A — Order to Accept:** order placement to restaurant acceptance.
+- **FM — First Mile:** restaurant acceptance to courier arrival at the restaurant, including courier assignment delay and travel.
+- **Prep Time:** restaurant acceptance to food readiness, using the operator-approved event definition.
+- **WT — Wait Time:** residual courier wait after both arrival and food readiness, calculated as max(0, pickup time - max(courier arrival, food ready)).
+- **LM — Last Mile:** pickup to customer handover, including route and handover friction.
 
-The equivalent additive form is:
-
-**ETA = O2A + FM + WT + LM**
-
-These formulations reconcile only when WT is the residual above. Do not add Prep Time as another independent leg on top of O2A + FM + WT. Doing so double-counts work that occurs in parallel.
+The dispatch/first-mile and preparation legs run in parallel after restaurant acceptance. Do not add Prep Time on top of FM as a sequential leg. Assignment remains a required lifecycle event and is retained as a feature/transition, while the FM label starts at acceptance so that assignment delay is not silently omitted from the customer ETA.
 
 The event definitions and timestamps must be finalized in Phase 0, especially whether restaurant-ready means preparation complete, pickup-ready or courier handover.
 
