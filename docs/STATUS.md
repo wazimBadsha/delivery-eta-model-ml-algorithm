@@ -14,23 +14,40 @@
 - A responsive showcase UI, illustrative stage calculator, read-only benchmark endpoint, read-only operational-event CSV audit, synthetic-only walkthrough, operator intake-manifest validator, and Docker packaging are implemented.
 
 
-## MongoDB operational data foundation v1 (PR #12; CI verified)
+## MongoDB operational data foundation v1 (PR #12; merged and CI verified)
 
-The Atlas infrastructure is provisioned in the `delivery-eta-ml-project` project. The `delivery_eta` database contains seven empty collections: `source_systems`, `event_mappings`, `ingestion_runs`, `operational_events`, `dataset_snapshots`, `data_quality_reports` and `model_experiments`. Fourteen secondary query indexes were created. No operator/customer/courier event rows have been inserted and the existing `sample_mflix` sample database was not modified.
+PR #12 is merged into `main` as `e300a6402257fbc3097f2ced5cf72d037e2f1242`. Its post-merge GitHub Actions run passed on Python 3.11 and 3.12. The Atlas project `delivery-eta-ml-project` contains the `delivery_eta` database and seven application collections: `source_systems`, `event_mappings`, `ingestion_runs`, `operational_events`, `dataset_snapshots`, `data_quality_reports` and `model_experiments`. The database currently has 22 indexes (7 built-in `_id_` indexes plus 15 secondary indexes) and **zero documents**. No operator/customer/courier event rows have been inserted; existing `sample_mflix` data was not modified.
 
-The feature branch `feat/mongodb-event-ingestion-v1` introduces the first application integration slice:
+The merged application integration provides:
 
-- Environment-backed MongoDB configuration, with lazy PyMongo import so the core analytical toolkit remains dependency-light.
-- One reusable `MongoClient` per API process, startup ping and collection-scaffold check, and client close on shutdown.
-- Idempotent metadata registration from the existing structurally validated operator intake manifest. Source schema registrations and approved canonical event mappings are immutable; conflicts require a new schema version.
-- Explicit CLI command `register-intake-manifest` with an operator acknowledgement flag. This records metadata only; it does not upload the snapshot or independently verify the referenced approvals/checksum.
-- Authenticated `POST /api/v1/events/ingest`, with a machine token, 1–500 event bound, strict minimal event envelope, aware source `event_time` and source `ingested_at`, canonical event mapping enforcement, aggregate ingestion-run counts and privacy-safe response.
-- Deterministic source-scoped event identity stored as MongoDB `_id`. Same-content replays are duplicates; changed-content reuse is reported as a conflict and does not overwrite the original event. This guarantee relies on MongoDB's built-in unique `_id`, not the pre-existing non-unique secondary indexes.
-- Unit/API tests for registry immutability, BSON date readback, cross-export mapping reuse, source/mapping gates, idempotency, content conflicts and API authentication/validation.
+- Environment-backed MongoDB configuration, with lazy PyMongo import so the analytical toolkit remains dependency-light.
+- One reusable `MongoClient` per API process, startup ping and required collection-scaffold check, and client close on shutdown.
+- Idempotent source/schema and approved event-mapping registration from the validated intake manifest.
+- Explicit `register-intake-manifest` CLI command. This records metadata only; it does not upload the snapshot or independently verify approval references/checksum.
+- Authenticated `POST /api/v1/events/ingest`, bounded 1–500 minimal event envelopes, approved mapping enforcement and aggregate ingestion-run counts.
+- Source event time and ingestion time preserved separately and normalized to UTC.
+- Deterministic source-scoped event identity in MongoDB `_id`; identical replay is a duplicate, changed-content reuse is a conflict and does not overwrite the original.
+- Unit/API/CLI tests covering metadata immutability, re-registration, BSON datetime readback, source/mapping gates, replay handling, content conflicts and API authentication/validation.
 
-**Verification state:** implementation is on a feature branch and awaits GitHub Actions CI. No local test execution is claimed in this Chat Mode session because a local checkout/runtime was unavailable. No live Atlas application credential has been configured, no event data has been written and GitHub Actions secrets have not been set.
+**Verified evidence:** [PR #12](https://github.com/wazimBadsha/delivery-eta-model-ml-algorithm/pull/12) merged. [Post-merge CI](https://github.com/wazimBadsha/delivery-eta-model-ml-algorithm/actions/runs/49652843771) passed Python 3.11 and 3.12, including tests, profiler, temporal baseline, benchmark packaging and Docker build.
 
-The Atlas cluster remains Free tier in AWS Mumbai. Existing Atlas database users have broad `atlasAdmin` privileges and are not suitable runtime identities. Create a dedicated database user with only `readWrite` on `delivery_eta` and rotate the credentials disclosed in chat before connecting the application. See [MongoDB Atlas configuration](operations/MONGODB_CONFIGURATION.md).
+## MongoDB-backed operator snapshot audit v1 (issue #13; feature branch; CI pending)
+
+The next Phase 0 engineering slice is on `feat/operator-snapshot-verification-v1` and tracked in [issue #13](https://github.com/wazimBadsha/delivery-eta-model-ml-algorithm/issues/13). It adds:
+
+- Local manifest-bound snapshot verification using exact SHA-256 bytes and declared non-empty row count.
+- Bounded UTF-8 CSV read (16 MiB / 50,000 rows), strict data-minimizing column allowlist and manifest-specific source/schema field mappings.
+- Rejection of unknown source/schema/event mappings, unsupported columns, event timestamps outside the declared snapshot window and source-field mapping collisions.
+- In-memory conversion to source-scoped opaque event identities, then reuse of the existing canonical aggregate lifecycle event audit.
+- Aggregate-only report with an opaque snapshot ID; it does not return row identifiers, source identifiers or the local path.
+- Optional explicit persistence of the versioned aggregate report to `data_quality_reports`, only after the manifest has been registered. The Mongo repository validates report shape, checksum/row-count/status consistency and aggregate-only fields; deterministic report IDs make retries idempotent.
+- Atlas index `data_quality_reports.snapshot_id_1_created_at_-1` for snapshot audit history lookups.
+
+**Verification state:** implementation and regression tests are on the feature branch; PR CI is pending. No local test execution is claimed because a local repository checkout/runtime was not available in this Chat Mode session. The Atlas index was created and read back successfully. No snapshot-audit document was inserted.
+
+**Data gate remains open:** no representative operator export or its independent approval evidence has been supplied or audited. A structurally valid manifest and a successful snapshot content audit are not authorization, business semantic sign-off, representativeness, point-in-time feature lineage or training readiness. Phase 0 remains in progress until the real operator export and approval gates are independently satisfied.
+
+The Atlas cluster remains Free tier in AWS Mumbai. Existing Atlas database users have broad `atlasAdmin` privileges and are not suitable runtime identities. A dedicated database user with only `readWrite` on `delivery_eta` has not yet been provisioned; credentials disclosed earlier must be rotated. GitHub Actions application secrets are not configured. See [MongoDB Atlas configuration](operations/MONGODB_CONFIGURATION.md).
 
 ## Public dataset benchmark (research-only)
 
