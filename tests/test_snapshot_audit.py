@@ -285,7 +285,7 @@ class SnapshotAuditTests(unittest.TestCase):
         self.assertFalse(report["privacy"]["local_path_returned"])
 
     def test_invalid_utf8_snapshot_is_rejected_without_echoing_path(self) -> None:
-        content = b"\\xff\\xfe\\x00not-csv"
+        content = b"\xff\xfe\x00not-csv"
         manifest = self._manifest_for(content)
         with tempfile.TemporaryDirectory() as directory:
             path = write_snapshot(directory, content)
