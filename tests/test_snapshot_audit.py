@@ -233,7 +233,7 @@ class SnapshotAuditTests(unittest.TestCase):
     def test_source_scoped_event_ids_do_not_collide_across_sources(self) -> None:
         rows = [
             event_row(source_system="oms", event_id="shared-id", order_id="order-a"),
-            event_row(source_system="dispatch", event_id="shared-id", order_id="order-b"),
+            event_row(source_system="dispatch", schema_version="v1", event_id="shared-id", order_id="order-b"),
         ]
         content = csv_bytes(rows)
         manifest = self._manifest_for(content)
