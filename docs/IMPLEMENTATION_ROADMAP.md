@@ -10,7 +10,7 @@ This snapshot supersedes the original "Initial repository state" as a descriptio
 | Public-data research | Pinned public dataset audit, temporal holdout, zone-hour baseline, total-time LightGBM and P75/P80 experiments, reports | Stage-wise operator-valid labels or production generalisation |
 | Showcase | UI, illustrative stage arithmetic, benchmark endpoint, read-only CSV audit, synthetic walkthrough | Model-backed inference, live events/GPS/routing |
 | Event audit | Versioned narrow CSV contract, timezone checks, duplicate/cross-order detection, lifecycle warnings, aggregate-only report, tests | Operator-approved semantics, real-data representativeness |
-| Phase 0 data foundation | Engineering scaffold and provisional contract exist | Representative operator export, event semantic sign-off, point-in-time feature lineage, immutable operator snapshot and leakage-verified stage datasets |
+| Phase 0 data foundation | Engineering scaffold, provisional contract and structural operator intake-manifest validator exist | Representative operator export, independently verified approvals/snapshot, event semantic sign-off, point-in-time feature lineage, immutable operator snapshot and leakage-verified stage datasets |
 | Phase 1 stage modelling | Retrospective total-time research baseline exists | O2A/FM/Prep/WT/LM training datasets and separate stage models |
 | Phase 2 real-time routing | Design only | Routing adapter, GPS/event ingestion, state machine, online features, shadow inference |
 | Phase 3 probabilistic production | P75/P80 research experiment only | Production calibration, segment support gates, promise policy and monitoring |
