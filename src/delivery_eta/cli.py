@@ -42,7 +42,10 @@ def _read_csv(path: str) -> list[dict[str, Any]]:
 
 def _read_manifest(path: str) -> dict[str, Any]:
     source = Path(path)
-    raw_manifest = source.read_bytes()
+    try:
+        raw_manifest = source.read_bytes()
+    except OSError:
+        raise ValueError("manifest_file_unavailable") from None
     if len(raw_manifest) > MAX_MANIFEST_BYTES:
         raise ValueError("manifest_exceeds_size_limit")
     try:
