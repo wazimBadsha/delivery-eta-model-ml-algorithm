@@ -4,20 +4,22 @@ A staged, routing-aware and eventually probabilistic delivery-time prediction sy
 
 The goal is to build a trustworthy delivery ETA platform, not just a distance-to-minutes regression model. The system progresses from auditable offline baselines to stage-aware prediction, live post-order updates, calibrated uncertainty and later dispatch integration.
 
-## Business showcase MVP
+## Business showcase and operational data foundation
 
-A local/container-runnable business showcase is now available. It includes a responsive ETA control-room UI, a versioned scenario API, stage-aware ETA composition for pre-checkout/assigned/picked-up states, a benchmark evidence panel, and a read-only CSV audit for operator lifecycle-event exports.
+The local/container-runnable business showcase includes a responsive ETA control-room UI, a versioned illustrative ETA scenario API, a benchmark evidence panel, a read-only CSV event audit, and an optional authenticated MongoDB-backed lifecycle-event ingestion endpoint.
 
-**Important:** the scenario calculator uses operator-entered illustrative durations. It does not load the LightGBM/quantile model, connect to live order/GPS/routing feeds, or issue customer promises. The page and API explicitly expose this boundary.
+**Important:** the scenario calculator still uses operator-entered illustrative durations. It does not load the LightGBM/quantile model, connect to live order/GPS/routing feeds, or issue customer promises. The new ingestion path is an operational data foundation only; it does not create training datasets or serve model predictions.
 
-Run it:
+Run the app:
 
 ~~~bash
 python -m pip install -e ".[app]"
 uvicorn delivery_eta.api:app --host 127.0.0.1 --port 8000
 ~~~
 
-Open http://127.0.0.1:8000. Use the Operational data readiness section to upload a pseudonymised event CSV and inspect stage coverage. A labelled synthetic walkthrough file lets an owner try the audit without using real order data. See the Business Showcase MVP runbook for the event contract, Docker, API examples, privacy boundary and business-pilot acceptance gates.
+Open http://127.0.0.1:8000. Use the Operational data readiness section to audit a pseudonymised CSV export. The API's `POST /api/v1/events/ingest` endpoint is disabled unless a MongoDB URI and a machine-ingestion token are configured. Source systems and event mappings must be registered from an operator-approved intake manifest before events are accepted.
+
+See [Local Development](docs/DEVELOPMENT.md), [MongoDB Atlas configuration](docs/operations/MONGODB_CONFIGURATION.md), [Phase 0 data contract](docs/data/PHASE_0_DATA_CONTRACT.md) and [Project Status](docs/STATUS.md) for the setup, data boundary and outstanding gates.
 
 ## Product surfaces
 
@@ -38,8 +40,6 @@ The equivalent additive form is O2A + FM + WT + LM, where WT = max(0, Prep Time 
 
 LightGBM reduced MAE by 7.15% over the city-type/hour median baseline on the historical holdout. Aggregate P75/P80 quantile coverage was 76.33%/80.92% after a global residual calibration offset. A follow-up city-type calibration experiment did not improve aggregate coverage and was not promoted. These are research-only results, not production validation or customer-promise guarantees.
 
-See Project Status, Implementation Roadmap, Benchmark Evidence, City Calibration Experiment and the MVP showcase runbook in the docs and reports folders.
-
 ## Local development
 
 ~~~bash
@@ -49,9 +49,9 @@ python -m pip install -e .
 python -m unittest discover -s tests -v
 ~~~
 
-Install optional app dependencies to run the web/API showcase: python -m pip install -e ".[app]".
+Install the optional showcase/MongoDB dependencies with `python -m pip install -e ".[app]"`.
 
-The public-data benchmark is reproducible through the GitHub Actions workflow. It downloads a pinned CSV, audits it, runs point and quantile experiments, and retains sanitized evidence plus model artifacts in a 90-day workflow artifact. Raw CSV and per-row prediction data are not committed.
+The public-data benchmark is reproducible through the GitHub Actions workflow. It downloads a pinned CSV, audits it, runs point and quantile experiments, and retains sanitized evidence plus model artifacts in a 90-day workflow artifact. Raw CSV and per-row prediction data are not committed. The public-data CI does not connect to the operator database.
 
 ## Guiding principles
 
