@@ -106,7 +106,7 @@ class PhaseTwoTests(unittest.TestCase):
 
     def test_state_reduction_gps_routing_and_dynamic_eta(self):
         sequence = [{"event_id": str(i), "event_type": kind, "event_time": (BASE + timedelta(minutes=m)).isoformat()}
-                    for i, (kind, m) in enumerate([("delivered",35),("order_created",0),("courier_assigned",3),
+                    for i, (kind, m) in enumerate([("delivered",35),("order_created",0),("restaurant_accepted",2),("courier_assigned",3),
                                                    ("courier_arrived_restaurant",13),("food_ready",15),("order_picked_up",18)])]
         self.assertEqual(reduce_order_state(sequence)["state"], "delivered")
         with self.assertRaisesRegex(ValueError, "prerequisite"):
