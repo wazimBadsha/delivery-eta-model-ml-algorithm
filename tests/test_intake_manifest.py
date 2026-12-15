@@ -153,6 +153,23 @@ class IntakeManifestTests(unittest.TestCase):
             invalid_report = json.loads(output.getvalue())
             self.assertIn("invalid_json", invalid_report["error_codes"])
 
+            path.write_text('{"manifest_version":"1.0","manifest_version":"1.0"}', encoding="utf-8")
+            output = StringIO()
+            with redirect_stdout(output):
+                duplicate_code = main(["validate-intake-manifest", str(path)])
+            self.assertEqual(duplicate_code, 2)
+            self.assertIn("duplicate_json_key", json.loads(output.getvalue())["error_codes"])
+
+            path.write_bytes(b" " * 1_000_001)
+            output = StringIO()
+            with redirect_stdout(output):
+                oversized_code = main(["validate-intake-manifest", str(path)])
+            self.assertEqual(oversized_code, 2)
+            self.assertIn(
+                "manifest_exceeds_size_limit",
+                json.loads(output.getvalue())["error_codes"],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
