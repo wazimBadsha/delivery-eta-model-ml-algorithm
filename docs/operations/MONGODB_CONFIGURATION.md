@@ -40,7 +40,17 @@ Install the app extra (includes PyMongo):
 python -m pip install -e ".[app]"
 ```
 
-Copy `.env.example` to `.env` and configure:
+Copy `.env.example` to `.env`, replace the placeholders, then export its values into your shell before running the API or CLI:
+
+```bash
+set -a
+source .env
+set +a
+```
+
+The application reads process environment variables; it does not automatically load `.env` files.
+
+Configure these values:
 
 | Variable | Purpose |
 |---|---|
