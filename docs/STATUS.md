@@ -48,7 +48,7 @@ The feature branch `feat/end-to-end-eta-platform-v1` introduces these code surfa
 - Phase 4: deterministic courier assignment and bounded two-/three-order candidate batching with pickup precedence, per-order detour, freshness and SLA checks.
 - Phase 5: checksum-bound file registry with promotion/rollback history, PSI and service health metrics, retraining decision thresholds, retry/backoff/circuit-breaker primitives, `/healthz`, `/readyz`, Docker packaging and operations runbook.
 
-PR #15 contains these surfaces and its latest CI run (`49674696325`) passed on Python 3.11 and 3.12: 114 unit/API tests per version, synthetic onboarding, profiler/baseline/benchmark packaging, Terraform formatting/validation and Docker build. The implemented code is classified as **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)**. This does not close real-operator onboarding or authorize production predictions. The inference route returns a point estimate and always leaves `customer_promise_eligible=false`.
+PR #15 is merged in commit `78d2d2577d75593ed66df98703523a160d10949c`. Its post-merge CI run (`49675373899`) passed on Python 3.11 and 3.12: 115 unit/API tests per version, synthetic onboarding, profiler/baseline/benchmark packaging, Terraform formatting/validation and Docker build. The implemented code is classified as **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)**. This does not close real-operator onboarding or authorize production predictions. The inference route returns a point estimate and always leaves `customer_promise_eligible=false`.
 
 ### Live external status and blockers
 
