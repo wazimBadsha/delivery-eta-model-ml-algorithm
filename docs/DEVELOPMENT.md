@@ -20,6 +20,17 @@ python -m pip install -e .
 python -m unittest discover -s tests -v
 ```
 
+## Validate an operator export intake manifest
+
+The manifest records provenance and operator approval references without containing the raw export. It is a structural gate only; a valid manifest does not prove data authorization, event semantics, representativeness or training readiness.
+
+```bash
+delivery-eta validate-intake-manifest /secure/path/operator-export-manifest.json \
+  --output reports/generated/intake-manifest-audit.json
+```
+
+A structurally valid manifest exits with status `0`; invalid JSON or an invalid manifest exits with status `2`. Diagnostics contain error codes and counts only. Keep the raw export and manifest in the operator's approved access-controlled storage, not in Git.
+
 ## Profile a dataset
 
 ```bash

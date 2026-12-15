@@ -11,7 +11,21 @@ from typing import Any
 
 from .baseline import ZoneHourMedianBaseline
 from .csv_audit import CsvAuditError, profile_csv
+from .intake_manifest import MAX_MANIFEST_BYTES, validate_operator_intake_manifest
 from .temporal import chronological_split
+
+
+class DuplicateJsonKeyError(ValueError):
+    """Raised when a JSON object repeats a key."""
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise DuplicateJsonKeyError
+        result[key] = value
+    return result
 
 
 def _read_csv(path: str) -> list[dict[str, Any]]:
@@ -49,6 +63,13 @@ def build_parser() -> argparse.ArgumentParser:
     profile.add_argument("--skip-duplicate-check", action="store_true")
     profile.add_argument("--output", help="Optional JSON output path")
 
+    intake = subparsers.add_parser(
+        "validate-intake-manifest",
+        help="Validate an operator export manifest without reading or uploading the data snapshot.",
+    )
+    intake.add_argument("input", help="Path to the operator intake manifest JSON")
+    intake.add_argument("--output", help="Optional JSON output path")
+
     baseline = subparsers.add_parser(
         "baseline", help="Evaluate the zone-hour median baseline on a temporal holdout."
     )
@@ -74,6 +95,40 @@ def main(argv: list[str] | None = None) -> int:
             )
             _write_json(report, args.output)
             return 0
+
+        if args.command == "validate-intake-manifest":
+            try:
+                raw_manifest = Path(args.input).read_bytes()
+                if len(raw_manifest) > MAX_MANIFEST_BYTES:
+                    error_code = "manifest_exceeds_size_limit"
+                else:
+                    manifest = json.loads(
+                        raw_manifest.decode("utf-8"),
+                        object_pairs_hook=_unique_json_object,
+                    )
+                    error_code = None
+            except DuplicateJsonKeyError:
+                error_code = "duplicate_json_key"
+            except json.JSONDecodeError:
+                error_code = "invalid_json"
+            except UnicodeError:
+                error_code = "manifest_must_be_utf8"
+
+            if error_code is not None:
+                _write_json(
+                    {
+                        "manifest_status": "invalid",
+                        "training_readiness": "not_established_by_manifest_validation",
+                        "error_codes": [error_code],
+                        "counts": {"source_systems": 0, "event_mappings": 0},
+                        "privacy_attestation": "not_validated",
+                    },
+                    args.output,
+                )
+                return 2
+            report = validate_operator_intake_manifest(manifest)
+            _write_json(report, args.output)
+            return 0 if report["manifest_status"] == "structurally_valid" else 2
 
         rows = _read_csv(args.input)
         split = chronological_split(
