@@ -57,6 +57,14 @@ delivery-eta baseline /path/to/orders.csv \
 
 The cutoff must be selected before looking at test outcomes. Compare all future models on the same temporal holdout. The zone-hour baseline is a sanity benchmark, not evidence of production readiness.
 
+## MongoDB environment configuration
+
+Copy `.env.example` to `.env` and set the Atlas URI using a dedicated least-privilege database user. The real `.env` file is ignored by Git; never commit populated credentials.
+
+For GitHub Actions, configure `MONGODB_URI` as a repository/environment secret and `MONGODB_DATABASE` as a repository variable in **Settings → Secrets and variables → Actions**. Do not add credentials to workflow files. See [MongoDB Atlas configuration](operations/MONGODB_CONFIGURATION.md).
+
+This is configuration scaffolding only: the current application and CI workflows do not yet connect to MongoDB.
+
 ## Synthetic fixture
 
 `tests/fixtures_synthetic_orders.csv` is a tiny synthetic file for CLI smoke testing only. It is not real operational data and must never be used to claim model performance.
