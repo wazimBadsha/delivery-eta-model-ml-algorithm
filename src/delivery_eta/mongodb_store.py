@@ -449,6 +449,20 @@ class MongoEventStore:
         ):
             raise SnapshotAuditRegistrationError("Snapshot audit error codes are invalid.")
 
+        if row_count_complete and (
+            actual_rows is None
+            or source_contract["mapped_rows"] + source_contract["rejected_rows"] != actual_rows
+        ):
+            raise SnapshotAuditRegistrationError(
+                "Source contract row totals do not reconcile with the verified snapshot row count."
+            )
+        if source_contract["status"] == "pass" and (
+            source_contract["rejected_rows"] != 0 or source_errors
+        ):
+            raise SnapshotAuditRegistrationError(
+                "A passing source contract cannot contain rejected rows or errors."
+            )
+
         event_audit = audit_report.get("event_audit")
         if event_audit is not None:
             if not isinstance(event_audit, Mapping) or set(event_audit) != {
@@ -488,6 +502,15 @@ class MongoEventStore:
                 for key in ("rows_seen", "valid_rows", "invalid_rows", "distinct_orders")
             ):
                 raise SnapshotAuditRegistrationError("Event audit input summary is invalid.")
+            if (
+                input_summary["rows_seen"] != source_contract["mapped_rows"]
+                or input_summary["valid_rows"] + input_summary["invalid_rows"]
+                != input_summary["rows_seen"]
+                or input_summary["distinct_orders"] > input_summary["rows_seen"]
+            ):
+                raise SnapshotAuditRegistrationError(
+                    "Event audit row totals do not reconcile with the source contract."
+                )
 
             integrity = event_audit.get("integrity")
             integrity_count_keys = {
@@ -539,7 +562,10 @@ class MongoEventStore:
             event_counts = integrity.get("event_counts")
             if not isinstance(event_counts, Mapping) or set(event_counts) != canonical_events:
                 raise SnapshotAuditRegistrationError("Event audit event counts are invalid.")
-            if any(type(value) is not int or value < 0 for value in event_counts.values()):
+            if (
+                any(type(value) is not int or value < 0 for value in event_counts.values())
+                or sum(event_counts.values()) != input_summary["valid_rows"]
+            ):
                 raise SnapshotAuditRegistrationError("Event audit event counts are invalid.")
 
             lifecycle = event_audit.get("order_lifecycle")
@@ -619,6 +645,10 @@ class MongoEventStore:
                 raise SnapshotAuditRegistrationError("Event audit limitations metadata is invalid.")
 
         overall_status = audit_report.get("overall_status")
+        if event_audit is None and overall_status != "rejected":
+            raise SnapshotAuditRegistrationError(
+                "A snapshot without an event-audit result cannot be marked verified."
+            )
         if overall_status not in {"verified", "verified_with_warnings", "rejected"}:
             raise SnapshotAuditRegistrationError("Snapshot audit status is invalid.")
         if overall_status == "verified" and not (
