@@ -12,6 +12,7 @@ from typing import Any
 from .baseline import ZoneHourMedianBaseline
 from .csv_audit import CsvAuditError, profile_csv
 from .intake_manifest import MAX_MANIFEST_BYTES, validate_operator_intake_manifest
+from .snapshot_audit import audit_operator_snapshot
 from .temporal import chronological_split
 
 
@@ -107,6 +108,28 @@ def build_parser() -> argparse.ArgumentParser:
     )
     register.add_argument("--output", help="Optional aggregate-only JSON output path")
 
+    snapshot_audit = subparsers.add_parser(
+        "audit-intake-snapshot",
+        help=(
+            "Verify an operator CSV snapshot against its manifest and run the aggregate "
+            "lifecycle audit without persisting raw rows."
+        ),
+    )
+    snapshot_audit.add_argument("manifest", help="Path to the operator intake manifest JSON")
+    snapshot_audit.add_argument("snapshot", help="Path to the operator CSV snapshot")
+    snapshot_audit.add_argument(
+        "--confirm-operator-approvals",
+        action="store_true",
+        required=True,
+        help="Acknowledge that data-owner, privacy and semantic approvals were independently verified.",
+    )
+    snapshot_audit.add_argument(
+        "--record-in-mongodb",
+        action="store_true",
+        help="Persist aggregate-only audit evidence for a previously registered snapshot.",
+    )
+    snapshot_audit.add_argument("--output", help="Optional aggregate-only JSON output path")
+
     baseline = subparsers.add_parser(
         "baseline", help="Evaluate the zone-hour median baseline on a temporal holdout."
     )
@@ -151,6 +174,71 @@ def main(argv: list[str] | None = None) -> int:
             report = validate_operator_intake_manifest(manifest)
             _write_json(report, args.output)
             return 0 if report["manifest_status"] == "structurally_valid" else 2
+
+        if args.command == "audit-intake-snapshot":
+            manifest = _read_manifest(args.manifest)
+            manifest_report = validate_operator_intake_manifest(manifest)
+            if manifest_report["manifest_status"] != "structurally_valid":
+                _write_json(
+                    {
+                        "snapshot_audit_version": "1.0",
+                        "overall_status": "rejected",
+                        "error_codes": ["invalid_intake_manifest"],
+                        "manifest_error_codes": manifest_report["error_codes"],
+                        "training_readiness": "not_established_by_snapshot_audit",
+                        "privacy": {
+                            "raw_rows_persisted": False,
+                            "identifiers_returned": False,
+                            "local_path_returned": False,
+                        },
+                    },
+                    args.output,
+                )
+                return 2
+
+            from .snapshot_audit import SnapshotAuditInputError
+
+            try:
+                snapshot_report = audit_operator_snapshot(args.snapshot, manifest)
+            except SnapshotAuditInputError as exc:
+                _write_json(
+                    {
+                        "snapshot_audit_version": "1.0",
+                        "overall_status": "rejected",
+                        "error_codes": [str(exc)],
+                        "training_readiness": "not_established_by_snapshot_audit",
+                        "privacy": {
+                            "raw_rows_persisted": False,
+                            "identifiers_returned": False,
+                            "local_path_returned": False,
+                        },
+                    },
+                    args.output,
+                )
+                return 2
+
+            if args.record_in_mongodb:
+                from .mongodb_store import MongoSettings, create_mongo_event_store
+
+                settings = MongoSettings.from_env()
+                if settings is None:
+                    raise ValueError(
+                        "MONGODB_URI must be configured to record snapshot audit evidence."
+                    )
+                client, store = create_mongo_event_store(settings)
+                try:
+                    snapshot_report["mongodb_record"] = store.record_snapshot_audit(
+                        manifest, snapshot_report
+                    )
+                finally:
+                    client.close()
+
+            _write_json(snapshot_report, args.output)
+            if snapshot_report["overall_status"] == "verified":
+                return 0
+            if snapshot_report["overall_status"] == "verified_with_warnings":
+                return 1
+            return 2
 
         if args.command == "register-intake-manifest":
             manifest = _read_manifest(args.input)
