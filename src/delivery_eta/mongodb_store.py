@@ -65,7 +65,7 @@ class EventMappingNotApprovedError(MongoStoreError):
 
 def _stable_id(*parts: str) -> str:
     """Return a deterministic opaque MongoDB _id for the supplied identity parts."""
-    material = "\0".join(parts).encode("utf-8")
+    material = json.dumps(parts, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(material).hexdigest()
 
 
