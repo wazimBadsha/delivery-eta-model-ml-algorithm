@@ -1,4 +1,4 @@
-## Verified implementation snapshot — 16 December 2026
+## Verified implementation snapshot — 16 December 2026 (updated after PR #15 CI)
 
 This status distinguishes merged `main` from the unmerged Phase 0–5 implementation branch. Do not count a feature branch as delivered until CI is green and its PR is merged.
 
@@ -12,19 +12,19 @@ This status distinguishes merged `main` from the unmerged Phase 0–5 implementa
 
 ### Feature branch under review
 
-`feat/end-to-end-eta-platform-v1` extends the codebase with synthetic onboarding, fail-fast secret loading, collection-scoped Atlas Terraform, point-in-time five-stage models and training CLI, model-backed inference API, probabilistic calibration/promise policy, event/GPS/routing primitives, dispatch/batching, a local registry, monitoring and resilience utilities. The feature branch is not merged and is not counted as delivered until its test and Terraform CI gates pass.
+`feat/end-to-end-eta-platform-v1` contains synthetic onboarding, fail-fast secret loading, collection-scoped Atlas Terraform, point-in-time five-stage models and training CLI, model-backed inference API, probabilistic calibration/promise policy, event/GPS/routing primitives, dispatch/batching, a local registry, monitoring and resilience utilities. PR #15 is CI-verified on Python 3.11 and 3.12 (114 unit/API tests per matrix, synthetic onboarding, profiler, temporal baseline, benchmark packaging, Terraform validation and Docker build). The current merge state is tracked by PR #15; do not interpret this contract CI as live operator or production evidence.
 
 ### Gate interpretation
 
 | Gate | Current classification | Dependency still open |
 |---|---|---|
 | Gate 0A / PR #14 | **VERIFIED LIVE / MERGED** | None |
-| Gate 0B | **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** when new branch CI passes; Atlas user and real onboarding blocked | Atlas admin credentials, actual operator export and independent approvals |
-| Phase 1 | **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** when new branch CI passes | Approved point-in-time operator dataset and segment-level validation |
-| Phase 2 | Contract components implemented; production integration incomplete | Live OMS/dispatch/GPS feeds and routing API |
-| Phase 3 | Calibration/promise policy implemented; production policy not active | Real disjoint calibration data and SLA owner sign-off |
-| Phase 4 | Bounded heuristic assignment and 2–3 order batching implemented | Live fleet, route matrices, capacity/freshness and marketplace objective inputs |
-| Phase 5 | Local registry/monitoring/resilience and API contract implemented | Shared registry, alerting/retraining scheduler, deployment secrets and operational SLO sign-off |
+| Gate 0B | **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** | Atlas custom role/user apply, runtime secrets, real operator export and independent approvals |
+| Phase 1 | **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** | Approved point-in-time operator dataset, segment-level validation and real calibration support |
+| Phase 2 | **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** for event reducer/GPS/routing fallback/update contracts | Live OMS/dispatch/GPS persistence and traffic-aware routing provider |
+| Phase 3 | **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** for quantile metrics and gated promise policy | Real disjoint calibration data and SLA owner sign-off |
+| Phase 4 | **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** for bounded assignment and 2–3 order candidate optimizer | Live fleet, route matrices, capacity/freshness and marketplace objective inputs |
+| Phase 5 | **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** for model serving/registry gates/monitoring/resilience primitives | Shared registry, alerting/retraining scheduler, deployment secrets and operational SLO sign-off |
 
 **No overall completion percentage is published.** The roadmap has no weighted task denominator, and external data/approval dependencies cannot be estimated as engineering tasks.
 

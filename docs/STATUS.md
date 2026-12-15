@@ -37,7 +37,7 @@ PR #14 is merged into `main` as `7553fafc1cef67336b1f91ee970fc3218787761d`. Its 
 
 The merged implementation performs local manifest-bound checksum and row-count verification, bounded source/schema mapping validation, canonical lifecycle audit reuse and optional aggregate-only immutable/idempotent evidence persistence. It does not upload raw CSV rows. Atlas remains at seven collections, 22 indexes and zero application documents.
 
-## Phase 0–5 engineering implementation (feature branch; CI pending at this status revision)
+## Phase 0–5 engineering implementation (PR #15; CI verified on Python 3.11 and 3.12)
 
 The feature branch `feat/end-to-end-eta-platform-v1` introduces these code surfaces:
 
@@ -48,7 +48,7 @@ The feature branch `feat/end-to-end-eta-platform-v1` introduces these code surfa
 - Phase 4: deterministic courier assignment and bounded two-/three-order candidate batching with pickup precedence, per-order detour, freshness and SLA checks.
 - Phase 5: checksum-bound file registry with promotion/rollback history, PSI and service health metrics, retraining decision thresholds, retry/backoff/circuit-breaker primitives, `/healthz`, `/readyz`, Docker packaging and operations runbook.
 
-These surfaces are implemented on the feature branch; their status becomes **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** only after the branch's full Python 3.11/3.12 CI and Terraform validation pass. No production model or customer-promise eligibility is claimed. The inference route returns a point estimate and always leaves `customer_promise_eligible=false`.
+PR #15 contains these surfaces and its latest CI run (`49674696325`) passed on Python 3.11 and 3.12: 114 unit/API tests per version, synthetic onboarding, profiler/baseline/benchmark packaging, Terraform formatting/validation and Docker build. The implemented code is classified as **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)**. This does not close real-operator onboarding or authorize production predictions. The inference route returns a point estimate and always leaves `customer_promise_eligible=false`.
 
 ### Live external status and blockers
 
@@ -57,7 +57,7 @@ These surfaces are implemented on the feature branch; their status becomes **IMP
 - One access-list entry is `106.51.162.220/32`; no permanent unrestricted CIDR was added.
 - No approved real operator event export/manifest was found or supplied in this task. Real operator record count ingested remains zero.
 - `MONGODB_URI`, `DELIVERY_ETA_INGESTION_TOKEN`, deployment model bundle, production egress/network restrictions and routing/GPS provider credentials are not configured in a deployed runtime.
-- The file-backed registry is single-host only; monitoring and retraining decisions are primitives, not a hosted alerting/scheduler integration. Live GPS persistence, route-provider integration, model shadow deployment and fleet-scale optimization still require real provider/system integration.
+- The file-backed registry is single-host only; it now rejects production promotion unless operator-approved data, verified snapshot, calibration, operational sign-off and four approval references are explicitly recorded. Those references still require independent verification. Monitoring and retraining decisions are primitives, not a hosted alerting/scheduler integration. Live GPS persistence, route-provider integration, model shadow deployment and fleet-scale optimization still require real provider/system integration.
 
 See [Phase 0–5 runbook](operations/PHASE_0_TO_5_RUNBOOK.md), [Atlas Terraform](../../terraform/atlas/README.md) and [credential rotation runbook](operations/ATLAS_CREDENTIAL_ROTATION.md).
 
