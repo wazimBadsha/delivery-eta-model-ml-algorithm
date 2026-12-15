@@ -1,4 +1,4 @@
-# MongoDB Atlas configuration
+# MongoDB Atlas configuration and event ingestion
 
 ## Target environment
 
@@ -8,68 +8,117 @@
 - Current tier: Free
 - Application database: `delivery_eta`
 
-The cluster connection was verified through the MongoDB Atlas connector. The `delivery_eta` database and its initial empty collection/index scaffold have been created. Existing `sample_mflix` sample data was not modified.
+The cluster connection was verified through the MongoDB Atlas connector. The application database and seven empty collections exist. Existing `sample_mflix` sample data was not modified.
 
-## Provisioned collections
+## Collections
 
 | Collection | Responsibility |
 |---|---|
-| `source_systems` | Registry of approved source systems and their ownership/status metadata |
-| `event_mappings` | Mapping from source event names to canonical lifecycle event types |
-| `ingestion_runs` | Ingestion execution, watermark, status and provenance metadata |
-| `operational_events` | Normalized lifecycle events with source event time and ingestion time |
-| `dataset_snapshots` | Immutable analytical snapshot metadata and source lineage |
-| `data_quality_reports` | Aggregate audit and readiness reports linked to ingestion runs |
-| `model_experiments` | Model experiment metadata, evaluation references and promotion history |
+| `source_systems` | Approved source system/schema-version registry |
+| `event_mappings` | Immutable source-event to canonical lifecycle mappings |
+| `ingestion_runs` | Batch status and aggregate inserted/duplicate/conflict counts |
+| `operational_events` | Normalized lifecycle events, event time and ingestion time |
+| `dataset_snapshots` | Immutable operator snapshot metadata and provenance references |
+| `data_quality_reports` | Aggregate audit and readiness reports |
+| `model_experiments` | Model experiment metadata and evaluation references |
 
-The collections are empty. No operator/customer/courier data was inserted.
+No raw operator/customer/courier data is stored by manifest registration. Event ingestion intentionally stores the minimal event envelope and no arbitrary source payload.
 
-## Provisioned secondary indexes
+## Index and idempotency contract
 
-- `source_systems`: `source_system_id`
-- `event_mappings`: `(source_system_id, source_event_type)`, `canonical_event_type`
-- `ingestion_runs`: `(source_system_id, started_at DESC)`, `(status, started_at DESC)`
-- `operational_events`: `(source_system_id, source_event_id)`, `(order_id, event_time)`, `(canonical_event_type, event_time)`, `ingested_at`
-- `dataset_snapshots`: `snapshot_id`, `(source_system_id, created_at DESC)`
-- `data_quality_reports`: `(ingestion_run_id, created_at DESC)`
-- `model_experiments`: `experiment_id`, `(model_family, stage, created_at DESC)`
+The initial Atlas bootstrap created ordinary secondary query indexes. They are not unique and are not the idempotency guarantee.
 
-These are ordinary query indexes; they are **not unique indexes**. Application ingestion must not assume they enforce idempotency. The application integration should add reviewed unique constraints (including a source-scoped event identity) and transactional/atomic upsert behavior where appropriate, with migration tests before ingestion is enabled.
+The application uses MongoDB's built-in unique `_id` with a deterministic SHA-256 identity derived from the source-system identity and source event ID. This is the write-side idempotency constraint. A replay with the same identity and same content is counted as a duplicate. Reusing the same identity with different content is counted as a conflict; the existing record is not overwritten.
 
-## Local configuration
+Event records preserve both source `event_time` and source `ingested_at`, normalized to UTC. Server receipt time is stored separately. Do not replace source ingestion time with API receipt time.
 
-1. Copy `.env.example` to `.env`.
-2. Set `MONGODB_URI` to the Atlas SRV connection string for a dedicated application database user. URL-encode username/password components when required by MongoDB URI syntax.
-3. Keep `MONGODB_DATABASE=delivery_eta` unless a deployment explicitly uses another database.
-4. Keep `.env` local. The root `.gitignore` excludes it.
+## Application setup
 
-Do not place credentials in source files, documentation, workflow YAML, commit messages, issues, or pull requests. Never commit a populated `.env`.
+Install the app extra (includes PyMongo):
 
-## GitHub Actions configuration
-
-When a future workflow actually needs database connectivity, configure these through **Repository → Settings → Secrets and variables → Actions**:
-
-| Name | GitHub setting | Value |
-|---|---|---|
-| `MONGODB_URI` | Repository secret | Full Atlas SRV URI for the restricted application user |
-| `MONGODB_DATABASE` | Repository variable | `delivery_eta` |
-
-Reference them only in the workflow job that needs the database:
-
-```yaml
-env:
-  MONGODB_URI: ${{ secrets.MONGODB_URI }}
-  MONGODB_DATABASE: ${{ vars.MONGODB_DATABASE }}
+```bash
+python -m pip install -e ".[app]"
 ```
 
-Do not expose secrets to workflows triggered by untrusted fork pull requests. Prefer environment-scoped secrets and approval gates for deployment workflows. The repository secret has **not** been configured through the current GitHub connector; its available endpoints do not expose the GitHub Actions secrets API.
+Copy `.env.example` to `.env` and configure:
 
-## Atlas access control
+| Variable | Purpose |
+|---|---|
+| `MONGODB_URI` | Atlas SRV URI for the restricted application database user |
+| `MONGODB_DATABASE` | Application database; defaults to `delivery_eta` |
+| `DELIVERY_ETA_INGESTION_TOKEN` | Machine-to-machine token; at least 32 characters |
 
-Use a dedicated database user scoped to the application database with the minimum role required (normally `readWrite` on `delivery_eta`). Do not use an Atlas administration account as the application runtime identity. The currently listed user accounts have broad `atlasAdmin` privileges; they are unsuitable for application runtime use. Create a separately scoped application user before enabling application writes.
+Generate a unique high-entropy token and store it in a secret manager. Do not paste it into chat, commit it, or put it in a workflow file. The API does not enable ingestion unless both MongoDB and this token are configured.
 
-Keep Atlas network access restricted to the required application/runner egress addresses; avoid a permanent unrestricted `0.0.0.0/0` rule. Credentials shared in chat should be rotated before use.
+The API creates one reusable PyMongo client per process, verifies connectivity at startup, checks that the expected collection scaffold exists, and closes the client at shutdown. It currently leaves PyMongo's connection-pool defaults in place; tune these only after measuring worker count, peak concurrent database operations and Atlas connection usage.
 
-## Implementation boundary
+The root `.gitignore` excludes `.env`. Never commit a populated `.env`.
 
-This Atlas bootstrap is infrastructure only. The repository has an environment template and connection documentation, but the application does not yet contain a MongoDB client/repository adapter, ingestion pipeline, persistence layer or CI connectivity. The next implementation should introduce typed configuration, least-privilege connectivity checks, bounded connection/query timeouts, clean shutdown, schema/index migrations, idempotent writes and tests. Public-dataset CI should remain independent of operator data.
+## Register an approved operator manifest
+
+First validate the manifest:
+
+```bash
+delivery-eta validate-intake-manifest /secure/path/operator-export-manifest.json
+```
+
+After the data-owner, privacy, semantic and point-in-time approval references have been independently verified, register the metadata:
+
+```bash
+delivery-eta register-intake-manifest /secure/path/operator-export-manifest.json \
+  --confirm-operator-approvals
+```
+
+This command requires `MONGODB_URI`. It registers source-system/schema metadata, approved event mappings, and the snapshot reference/checksum/row-count/window metadata. It does **not** upload the referenced snapshot, verify the referenced approvals, or certify training readiness. It stores no raw event rows. The snapshot remains `declared_pending_snapshot_audit` until the separate snapshot verification and event audit are completed.
+
+The explicit CLI flag is an operator acknowledgement, not an approval system. A structurally valid manifest and a successful registration are not proof of data authorization, privacy controls, semantic correctness, representativeness or point-in-time validity.
+
+## Authenticated event ingestion API
+
+Once the source/schema and event mappings are registered, the API accepts:
+
+```http
+POST /api/v1/events/ingest
+Content-Type: application/json
+X-Delivery-ETA-Ingestion-Token: <secret>
+```
+
+Example request shape (use pseudonymous identifiers only):
+
+```json
+{
+  "source_system": "oms",
+  "schema_version": "v3",
+  "events": [
+    {
+      "event_id": "source-event-001",
+      "order_id": "pseudonymous-order-001",
+      "event_type": "ORDER_CREATED",
+      "event_time": "2026-12-01T10:00:00+05:30",
+      "ingested_at": "2026-12-01T10:00:02+05:30"
+    }
+  ]
+}
+```
+
+The endpoint accepts 1–500 events per request. Each event must have timezone-aware source event and ingestion timestamps. Unknown JSON fields (including arbitrary payload fields) are rejected. Source event types must have approved mappings for the exact source system and schema version.
+
+Responses contain aggregate counts and an ingestion-run ID only. Unregistered sources and missing mappings return `409`; invalid authentication returns `401`; disabled ingestion returns `503`. Identity conflicts return `409` with aggregate counts. A failed batch may have already persisted earlier events; retry is safe because event identity is deterministic, and the ingestion-run record records the outcome. The operation is per-event idempotent, not a multi-document ACID transaction.
+
+The token is a temporary single shared machine credential for a controlled pilot boundary. It is not per-source authorization or a replacement for a mature identity system. Before exposing this endpoint beyond a trusted private integration, add per-source credentials or signed requests, rate limiting, network restrictions and rotation/incident procedures.
+
+## Atlas access control and secrets
+
+The Atlas users previously shared in chat currently have broad `atlasAdmin` roles. Do not use an Atlas administrator as the application runtime identity. Create a dedicated database user with only `readWrite` on `delivery_eta`, restricted to the intended cluster, and rotate the credentials that were disclosed in chat before using them.
+
+Keep Atlas network access restricted to the required application egress addresses; do not use a permanent unrestricted `0.0.0.0/0` rule.
+
+GitHub Actions does not currently have the application secret configured. The available GitHub connector cannot manage the Actions secrets API. When a workflow genuinely needs database access, configure `MONGODB_URI` as a repository/environment secret, `MONGODB_DATABASE` as a variable, and the ingestion token as a secret. Do not expose secrets to untrusted fork pull requests. Current public-dataset CI must remain independent of operator data.
+
+## Current implementation boundary
+
+Implemented in the repository: environment-backed configuration, reusable client lifecycle, collection-scaffold validation, approved manifest metadata registration, authenticated bounded event ingestion, deterministic idempotency, immutable-content conflict detection, and unit/API contract tests.
+
+Not yet implemented: live Atlas application-user credentials in the deployed runtime, GitHub Actions secret wiring, source-system-specific access control, raw snapshot transfer/verification, scalable bulk ingest, transactional batch semantics, streaming/GPS feeds, point-in-time feature construction, stage models or model-backed ETA serving.
+
+The Atlas cluster is Free tier. Review capacity, backup/restore, availability and cost before using it for a production pilot.
