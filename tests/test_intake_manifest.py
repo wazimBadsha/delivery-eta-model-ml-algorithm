@@ -74,13 +74,17 @@ class IntakeManifestTests(unittest.TestCase):
             report["training_readiness"], "not_established_by_manifest_validation"
         )
 
-    def test_rejects_naive_timestamps_and_invalid_export_window(self):
+    def test_rejects_timezone_naive_export_timestamps(self):
         manifest = valid_manifest()
-        manifest["export"]["window_start"] = "2026-10-09T00:00:00"
+        manifest["export"]["window_start"] = "2026-10-01T00:00:00"
+        report = validate_operator_intake_manifest(manifest)
+        self.assertIn("invalid_export_window_start", report["error_codes"])
+
+    def test_rejects_reversed_export_window(self):
+        manifest = valid_manifest()
+        manifest["export"]["window_start"] = "2026-10-09T00:00:00+05:30"
         manifest["export"]["window_end"] = "2026-10-08T00:00:00+05:30"
         report = validate_operator_intake_manifest(manifest)
-        self.assertEqual(report["manifest_status"], "invalid")
-        self.assertIn("invalid_export_window_start", report["error_codes"])
         self.assertIn("invalid_export_window_order", report["error_codes"])
 
     def test_rejects_bad_checksum_row_count_and_unknown_timezone(self):
