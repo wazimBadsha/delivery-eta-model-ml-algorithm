@@ -136,5 +136,112 @@ class ShowcaseApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 413)
 
 
+class FakeEventStore:
+    def __init__(self, result=None):
+        self.result = result or {
+            "ingestion_run_id": "run-001",
+            "status": "completed",
+            "received_count": 1,
+            "inserted_count": 1,
+            "duplicate_count": 0,
+            "conflict_count": 0,
+        }
+        self.calls = []
+
+    def ingest_batch(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.result
+
+
+class MongoIngestionApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.client = TestClient(app)
+        app.state.event_store = None
+        app.state.ingestion_token = None
+        app.state.database_status = "disabled"
+
+    def tearDown(self) -> None:
+        app.state.event_store = None
+        app.state.ingestion_token = None
+        app.state.database_status = "disabled"
+
+    @staticmethod
+    def valid_payload() -> dict:
+        return {
+            "source_system": "oms",
+            "schema_version": "v3",
+            "events": [
+                {
+                    "event_id": "source-event-001",
+                    "order_id": "pseudonymous-order-001",
+                    "event_type": "ORDER_CREATED",
+                    "event_time": "2026-12-01T10:00:00+05:30",
+                    "ingested_at": "2026-12-01T10:00:02+05:30",
+                }
+            ],
+        }
+
+    def test_ingestion_is_disabled_without_database_and_token(self) -> None:
+        response = self.client.post(
+            "/api/v1/events/ingest", json=self.valid_payload()
+        )
+        self.assertEqual(response.status_code, 503)
+
+    def test_ingestion_requires_machine_token(self) -> None:
+        app.state.event_store = FakeEventStore()
+        app.state.ingestion_token = "t" * 32
+        response = self.client.post(
+            "/api/v1/events/ingest", json=self.valid_payload()
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_ingestion_returns_aggregate_counts_only(self) -> None:
+        store = FakeEventStore()
+        app.state.event_store = store
+        app.state.ingestion_token = "t" * 32
+        response = self.client.post(
+            "/api/v1/events/ingest",
+            json=self.valid_payload(),
+            headers={"X-Delivery-ETA-Ingestion-Token": "t" * 32},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["inserted_count"], 1)
+        self.assertNotIn("source-event-001", response.text)
+        self.assertNotIn("pseudonymous-order-001", response.text)
+        self.assertEqual(len(store.calls), 1)
+
+    def test_ingestion_rejects_naive_timestamps_and_unknown_fields(self) -> None:
+        app.state.event_store = FakeEventStore()
+        app.state.ingestion_token = "t" * 32
+        payload = self.valid_payload()
+        payload["events"][0]["event_time"] = "2026-12-01T10:00:00"
+        payload["events"][0]["customer_phone"] = "not-accepted"
+        response = self.client.post(
+            "/api/v1/events/ingest",
+            json=payload,
+            headers={"X-Delivery-ETA-Ingestion-Token": "t" * 32},
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_identity_conflict_returns_409_with_aggregate_summary(self) -> None:
+        conflict = {
+            "ingestion_run_id": "run-002",
+            "status": "completed_with_conflicts",
+            "received_count": 1,
+            "inserted_count": 0,
+            "duplicate_count": 0,
+            "conflict_count": 1,
+        }
+        app.state.event_store = FakeEventStore(result=conflict)
+        app.state.ingestion_token = "t" * 32
+        response = self.client.post(
+            "/api/v1/events/ingest",
+            json=self.valid_payload(),
+            headers={"X-Delivery-ETA-Ingestion-Token": "t" * 32},
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["detail"]["conflict_count"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

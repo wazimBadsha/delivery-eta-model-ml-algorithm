@@ -14,13 +14,23 @@
 - A responsive showcase UI, illustrative stage calculator, read-only benchmark endpoint, read-only operational-event CSV audit, synthetic-only walkthrough, operator intake-manifest validator, and Docker packaging are implemented.
 
 
-## MongoDB Atlas bootstrap (infrastructure-only)
+## MongoDB operational data foundation v1 (PR #12; CI verified)
 
-A MongoDB Atlas cluster in the `delivery-eta-ml-project` project was connected and verified. The `delivery_eta` database now contains seven empty collections: `source_systems`, `event_mappings`, `ingestion_runs`, `operational_events`, `dataset_snapshots`, `data_quality_reports` and `model_experiments`. Fourteen secondary query indexes were created. The bootstrap inserted no operational data and did not modify the existing `sample_mflix` sample database.
+The Atlas infrastructure is provisioned in the `delivery-eta-ml-project` project. The `delivery_eta` database contains seven empty collections: `source_systems`, `event_mappings`, `ingestion_runs`, `operational_events`, `dataset_snapshots`, `data_quality_reports` and `model_experiments`. Fourteen secondary query indexes were created. No operator/customer/courier event rows have been inserted and the existing `sample_mflix` sample database was not modified.
 
-The cluster is currently on the Free tier in AWS Mumbai. The provisioned secondary indexes are non-unique; they do not establish idempotency or enforce source-event uniqueness. Those constraints must be implemented and tested as part of the application migration/repository layer. The current Atlas database users are Atlas administrators and must not be used as the application runtime identity.
+The feature branch `feat/mongodb-event-ingestion-v1` introduces the first application integration slice:
 
-This does **not** mean MongoDB is integrated into the Python application. No MongoDB client, repository adapter, ingestion pipeline, data export process or model-serving integration exists yet. The GitHub Actions database secret is also not configured. See [MongoDB Atlas configuration](operations/MONGODB_CONFIGURATION.md).
+- Environment-backed MongoDB configuration, with lazy PyMongo import so the core analytical toolkit remains dependency-light.
+- One reusable `MongoClient` per API process, startup ping and collection-scaffold check, and client close on shutdown.
+- Idempotent metadata registration from the existing structurally validated operator intake manifest. Source schema registrations and approved canonical event mappings are immutable; conflicts require a new schema version.
+- Explicit CLI command `register-intake-manifest` with an operator acknowledgement flag. This records metadata only; it does not upload the snapshot or independently verify the referenced approvals/checksum.
+- Authenticated `POST /api/v1/events/ingest`, with a machine token, 1–500 event bound, strict minimal event envelope, aware source `event_time` and source `ingested_at`, canonical event mapping enforcement, aggregate ingestion-run counts and privacy-safe response.
+- Deterministic source-scoped event identity stored as MongoDB `_id`. Same-content replays are duplicates; changed-content reuse is reported as a conflict and does not overwrite the original event. This guarantee relies on MongoDB's built-in unique `_id`, not the pre-existing non-unique secondary indexes.
+- Unit/API tests for registry immutability, BSON date readback, cross-export mapping reuse, source/mapping gates, idempotency, content conflicts and API authentication/validation.
+
+**Verification state:** implementation is on a feature branch and awaits GitHub Actions CI. No local test execution is claimed in this Chat Mode session because a local checkout/runtime was unavailable. No live Atlas application credential has been configured, no event data has been written and GitHub Actions secrets have not been set.
+
+The Atlas cluster remains Free tier in AWS Mumbai. Existing Atlas database users have broad `atlasAdmin` privileges and are not suitable runtime identities. Create a dedicated database user with only `readWrite` on `delivery_eta` and rotate the credentials disclosed in chat before connecting the application. See [MongoDB Atlas configuration](operations/MONGODB_CONFIGURATION.md).
 
 ## Public dataset benchmark (research-only)
 
@@ -47,11 +57,13 @@ The event CSV audit is a structural diagnostic only. It does not certify event s
 ## Current blockers and open gates
 
 1. No representative, access-controlled operator event export is currently present in the repository or verified as available.
-2. The public dataset does not provide independent, well-defined timestamps for all lifecycle stages; its `Time_taken (min)` target semantics remain insufficiently specified for a production remaining-time claim.
-3. Event semantics still require operator sign-off, especially food-ready vs pickup-ready vs handover, reassignments, cancellations, customer-unavailable outcomes and batching.
-4. Historical feature availability and event-time/ingestion-time provenance are not independently established for production inputs.
-5. No stage-specific production training datasets, model-backed serving, online feature store, live routing/GPS/order feed, shadow deployment, dispatch integration or cloud deployment exists.
-6. No production calibration, customer compliance, conversion lift or Bengaluru-specific traffic validation exists.
+2. The dedicated least-privilege Atlas application user has not been provisioned; the credentials disclosed in chat must be rotated. No application runtime has connected to Atlas using a restricted application identity.
+3. GitHub Actions repository/environment secrets are not configured; the available GitHub connector cannot manage the Actions secrets API.
+4. The manifest acknowledgement is not an authorization workflow. Data-owner, privacy, semantic and point-in-time approvals and referenced snapshot checksum/row count must be verified independently before registration or ingestion.
+5. Event semantics still require operator sign-off, especially food-ready vs pickup-ready vs handover, reassignments, cancellations, customer-unavailable outcomes and batching.
+6. Historical feature availability and event-time/ingestion-time provenance are not independently established for production inputs.
+7. No raw snapshot transfer/verification, scalable bulk ingestion, per-source identity, point-in-time feature dataset, stage-specific model, model-backed serving, online feature store, live routing/GPS integration, shadow deployment, dispatch integration or cloud deployment exists.
+8. No production calibration, customer compliance, conversion lift or Bengaluru-specific traffic validation exists.
 
 ## Next milestone — Operational Data Foundation v1
 

@@ -1,4 +1,4 @@
-"""Command-line entry points for dataset audit and baseline evaluation."""
+"""Command-line entry points for dataset audit, manifest registration and baseline evaluation."""
 
 from __future__ import annotations
 
@@ -39,6 +39,27 @@ def _read_csv(path: str) -> list[dict[str, Any]]:
         return [dict(row) for row in reader]
 
 
+def _read_manifest(path: str) -> dict[str, Any]:
+    source = Path(path)
+    raw_manifest = source.read_bytes()
+    if len(raw_manifest) > MAX_MANIFEST_BYTES:
+        raise ValueError("manifest_exceeds_size_limit")
+    try:
+        manifest = json.loads(
+            raw_manifest.decode("utf-8"),
+            object_pairs_hook=_unique_json_object,
+        )
+    except DuplicateJsonKeyError:
+        raise ValueError("duplicate_json_key") from None
+    except json.JSONDecodeError:
+        raise ValueError("invalid_json") from None
+    except UnicodeError:
+        raise ValueError("manifest_must_be_utf8") from None
+    if not isinstance(manifest, dict):
+        raise ValueError("manifest_must_be_an_object")
+    return manifest
+
+
 def _write_json(payload: dict[str, Any], output: str | None) -> None:
     rendered = json.dumps(payload, indent=2, sort_keys=True, allow_nan=False)
     if output:
@@ -70,6 +91,22 @@ def build_parser() -> argparse.ArgumentParser:
     intake.add_argument("input", help="Path to the operator intake manifest JSON")
     intake.add_argument("--output", help="Optional JSON output path")
 
+    register = subparsers.add_parser(
+        "register-intake-manifest",
+        help=(
+            "Register approved source/event mapping metadata in MongoDB. "
+            "Requires an explicit operator approval acknowledgement."
+        ),
+    )
+    register.add_argument("input", help="Path to the operator intake manifest JSON")
+    register.add_argument(
+        "--confirm-operator-approvals",
+        action="store_true",
+        required=True,
+        help="Acknowledge that referenced data-owner, privacy and semantic approvals were verified.",
+    )
+    register.add_argument("--output", help="Optional aggregate-only JSON output path")
+
     baseline = subparsers.add_parser(
         "baseline", help="Evaluate the zone-hour median baseline on a temporal holdout."
     )
@@ -98,28 +135,13 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "validate-intake-manifest":
             try:
-                raw_manifest = Path(args.input).read_bytes()
-                if len(raw_manifest) > MAX_MANIFEST_BYTES:
-                    error_code = "manifest_exceeds_size_limit"
-                else:
-                    manifest = json.loads(
-                        raw_manifest.decode("utf-8"),
-                        object_pairs_hook=_unique_json_object,
-                    )
-                    error_code = None
-            except DuplicateJsonKeyError:
-                error_code = "duplicate_json_key"
-            except json.JSONDecodeError:
-                error_code = "invalid_json"
-            except UnicodeError:
-                error_code = "manifest_must_be_utf8"
-
-            if error_code is not None:
+                manifest = _read_manifest(args.input)
+            except ValueError as exc:
                 _write_json(
                     {
                         "manifest_status": "invalid",
                         "training_readiness": "not_established_by_manifest_validation",
-                        "error_codes": [error_code],
+                        "error_codes": [str(exc)],
                         "counts": {"source_systems": 0, "event_mappings": 0},
                         "privacy_attestation": "not_validated",
                     },
@@ -129,6 +151,43 @@ def main(argv: list[str] | None = None) -> int:
             report = validate_operator_intake_manifest(manifest)
             _write_json(report, args.output)
             return 0 if report["manifest_status"] == "structurally_valid" else 2
+
+        if args.command == "register-intake-manifest":
+            manifest = _read_manifest(args.input)
+            report = validate_operator_intake_manifest(manifest)
+            if report["manifest_status"] != "structurally_valid":
+                _write_json(
+                    {
+                        "registration_status": "rejected",
+                        "training_readiness": "not_established_by_manifest_validation",
+                        "error_codes": report["error_codes"],
+                        "counts": report["counts"],
+                    },
+                    args.output,
+                )
+                return 2
+
+            from .mongodb_store import MongoSettings, create_mongo_event_store
+
+            settings = MongoSettings.from_env()
+            if settings is None:
+                raise ValueError("MONGODB_URI must be configured before registering a manifest.")
+
+            client, store = create_mongo_event_store(settings)
+            try:
+                registration = store.register_intake_manifest(manifest)
+            finally:
+                client.close()
+
+            _write_json(
+                {
+                    "registration_status": "registered",
+                    "registration_counts": registration,
+                    "training_readiness": "not_established_by_manifest_validation",
+                },
+                args.output,
+            )
+            return 0
 
         rows = _read_csv(args.input)
         split = chronological_split(
