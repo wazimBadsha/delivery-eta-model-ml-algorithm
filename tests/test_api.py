@@ -136,10 +136,6 @@ class ShowcaseApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 413)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FakeEventStore:
     def __init__(self, result=None):
         self.result = result or {
@@ -247,3 +243,5 @@ class MongoIngestionApiTests(unittest.TestCase):
         self.assertEqual(response.json()["detail"]["conflict_count"], 1)
 
 
+if __name__ == "__main__":
+    unittest.main()
