@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from delivery_eta.cli import build_parser, main
-from delivery_eta.snapshot_audit import audit_operator_snapshot
+from delivery_eta.snapshot_audit import SnapshotAuditInputError, audit_operator_snapshot
 
 
 def valid_manifest() -> dict:
@@ -273,6 +273,69 @@ class SnapshotAuditTests(unittest.TestCase):
             "source_system_names_collide_after_normalization",
             report["source_contract"]["error_counts"],
         )
+
+
+    def test_invalid_nested_manifest_shape_returns_rejected_report(self) -> None:
+        report = audit_operator_snapshot(
+            "unused.csv",
+            {"manifest_version": "1.0", "export": "not-an-object"},
+        )
+        self.assertEqual(report["overall_status"], "rejected")
+        self.assertEqual(report["error_codes"], ["invalid_intake_manifest"])
+        self.assertFalse(report["privacy"]["local_path_returned"])
+
+    def test_invalid_utf8_snapshot_is_rejected_without_echoing_path(self) -> None:
+        content = b"\\xff\\xfe\\x00not-csv"
+        manifest = self._manifest_for(content)
+        with tempfile.TemporaryDirectory() as directory:
+            path = write_snapshot(directory, content)
+            report = audit_operator_snapshot(path, manifest)
+
+        self.assertEqual(report["overall_status"], "rejected")
+        self.assertIn("snapshot_must_be_utf8", report["source_contract"]["error_counts"])
+        self.assertEqual(report["snapshot"]["actual_row_count"], None)
+        self.assertNotIn(directory, json.dumps(report))
+        self.assertFalse(report["privacy"]["local_path_returned"])
+
+    def test_rejects_symlinked_snapshot_path(self) -> None:
+        content = csv_bytes([event_row()])
+        manifest = self._manifest_for(content)
+        with tempfile.TemporaryDirectory() as directory:
+            actual = write_snapshot(directory, content, "actual.csv")
+            link = Path(directory) / "snapshot-link.csv"
+            try:
+                link.symlink_to(actual)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks are not supported by this test environment")
+            with self.assertRaisesRegex(SnapshotAuditInputError, "snapshot_symlink_not_allowed"):
+                audit_operator_snapshot(link, manifest)
+
+    def test_rejects_source_schema_version_mismatch(self) -> None:
+        content = csv_bytes([event_row(schema_version="v2")])
+        manifest = self._manifest_for(content)
+        report = self._audit(manifest, content)
+        self.assertEqual(report["overall_status"], "rejected")
+        self.assertEqual(
+            report["source_contract"]["error_counts"]["source_schema_version_mismatch"],
+            1,
+        )
+        self.assertNotIn("pseudo-order-001", json.dumps(report))
+
+    def test_same_source_event_id_reuse_is_a_lifecycle_warning(self) -> None:
+        rows = [
+            event_row(event_id="same-source-id", order_id="order-a"),
+            event_row(event_id="same-source-id", order_id="order-b"),
+        ]
+        content = csv_bytes(rows)
+        manifest = self._manifest_for(content)
+        manifest["export"]["row_count"] = 2
+        report = self._audit(manifest, content)
+
+        self.assertEqual(report["overall_status"], "verified_with_warnings")
+        self.assertEqual(report["event_audit"]["integrity"]["duplicate_event_ids"], 1)
+        self.assertEqual(report["event_audit"]["integrity"]["duplicate_event_id_cross_order"], 1)
+        self.assertEqual(report["error_codes"], ["lifecycle_audit_warnings"])
+        self.assertNotIn("same-source-id", json.dumps(report))
 
     def test_cli_requires_operator_acknowledgement_and_outputs_no_identifiers(self) -> None:
         with self.assertRaises(SystemExit) as raised:
