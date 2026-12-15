@@ -34,6 +34,7 @@ _APPROVAL_KEYS = {
     "semantic_signoff_reference", "point_in_time_review_reference",
 }
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+MAX_MANIFEST_BYTES = 1_000_000
 
 
 def _object(value: Any) -> bool:
