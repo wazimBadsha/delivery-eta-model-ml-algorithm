@@ -1,3 +1,38 @@
+## Verified implementation snapshot — 16 December 2026
+
+This snapshot supersedes the original "Initial repository state" as a description of the repository's current state. The historical planning assumptions below are retained as the original plan, not as a current progress report.
+
+### Current delivery state (verified against `main`)
+
+| Workstream | Evidence-backed state | Not yet demonstrated |
+|---|---|---|
+| Repository bootstrap | Python package/CLI, tests, CI for Python 3.11/3.12, Docker build | Production deployment/operations |
+| Public-data research | Pinned public dataset audit, temporal holdout, zone-hour baseline, total-time LightGBM and P75/P80 experiments, reports | Stage-wise operator-valid labels or production generalisation |
+| Showcase | UI, illustrative stage arithmetic, benchmark endpoint, read-only CSV audit, synthetic walkthrough | Model-backed inference, live events/GPS/routing |
+| Event audit | Versioned narrow CSV contract, timezone checks, duplicate/cross-order detection, lifecycle warnings, aggregate-only report, tests | Operator-approved semantics, real-data representativeness |
+| Phase 0 data foundation | Engineering scaffold and provisional contract exist | Representative operator export, event semantic sign-off, point-in-time feature lineage, immutable operator snapshot and leakage-verified stage datasets |
+| Phase 1 stage modelling | Retrospective total-time research baseline exists | O2A/FM/Prep/WT/LM training datasets and separate stage models |
+| Phase 2 real-time routing | Design only | Routing adapter, GPS/event ingestion, state machine, online features, shadow inference |
+| Phase 3 probabilistic production | P75/P80 research experiment only | Production calibration, segment support gates, promise policy and monitoring |
+| Phase 4 dispatch | Design only | Assignment/batching optimization and controlled experiments |
+| Phase 5 production hardening | CI/container foundation only | Registry, retraining/promotion, SLOs, drift, privacy operations and rollout controls |
+
+### Phase gates and progress interpretation
+
+- **Bootstrap/research milestone:** completed and evidenced.
+- **Business showcase MVP:** implemented and present on `main`; illustrative only.
+- **Phase 0 overall:** **in progress / blocked at operator-data gate**. It is incorrect to mark Phase 0 fully complete merely because repository bootstrap and public-data benchmarking are complete.
+- **Phase 1:** **not started for the intended stage-wise operator-data models**. The total-time LightGBM experiment is a research prototype, not completion of stage-wise ETA modelling.
+- **Phases 2–5:** design/planned; no production implementation evidenced on `main`.
+
+No percentage-complete figure is published because the roadmap has no weighted, measurable task denominator. Report completed deliverables and open acceptance gates instead.
+
+### Source-of-truth rule
+
+For current progress, use merged code on `main`, tests and CI evidence, benchmark artifacts, and explicit phase acceptance criteria. Open PRs and feature branches are not delivered work. A PR marked conflicted is not evidence of missing functionality until its changed paths are compared with `main`. Synthetic fixtures and public retrospective data are never counted as operator data.
+
+---
+
 # Delivery ETA Model — Implementation Roadmap
 
 **Status:** Planning baseline  
