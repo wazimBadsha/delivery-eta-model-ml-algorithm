@@ -10,7 +10,7 @@ import hashlib
 import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Mapping
 from uuid import uuid4
@@ -100,6 +100,22 @@ def _parse_manifest_datetime(value: str, field_name: str) -> datetime:
     return _aware_utc(parsed, field_name)
 
 
+def _normalise_bson_value(value: Any) -> Any:
+    """Compare BSON values consistently with PyMongo's default naive-UTC decoding."""
+    if isinstance(value, datetime):
+        if value.tzinfo is None or value.utcoffset() is None:
+            value = value.replace(tzinfo=timezone.utc)
+        else:
+            value = value.astimezone(timezone.utc)
+        # BSON dates have millisecond precision.
+        return value.replace(microsecond=(value.microsecond // 1000) * 1000)
+    if isinstance(value, Mapping):
+        return {key: _normalise_bson_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_normalise_bson_value(item) for item in value]
+    return value
+
+
 def _canonical_hash(value: Mapping[str, Any]) -> str:
     encoded = json.dumps(
         value,
@@ -115,7 +131,7 @@ def _canonical_hash(value: Mapping[str, Any]) -> str:
 class MongoSettings:
     """Application MongoDB settings sourced from environment variables."""
 
-    uri: str
+    uri: str = field(repr=False)
     database: str = "delivery_eta"
 
     @classmethod
@@ -163,7 +179,11 @@ class MongoEventStore:
             raise MongoStoreError("MongoDB did not return the registered metadata record.")
 
         immutable_fields = set(document) - {"registered_at"}
-        if any(existing.get(key) != document.get(key) for key in immutable_fields):
+        if any(
+            _normalise_bson_value(existing.get(key))
+            != _normalise_bson_value(document.get(key))
+            for key in immutable_fields
+        ):
             raise RegistryConflictError(
                 "Existing source metadata or event mapping conflicts with this manifest. "
                 "Use a new schema version for an approved semantic change."
@@ -181,6 +201,7 @@ class MongoEventStore:
 
         now = datetime.now(timezone.utc)
         source_ids: dict[str, str] = {}
+        source_schema_versions: dict[str, str] = {}
         counts = {
             "source_systems_created": 0,
             "source_systems_already_registered": 0,
@@ -195,8 +216,14 @@ class MongoEventStore:
 
         for source in manifest["source_systems"]:
             source_name = source["source_system"].strip()
+            source_key = source_name.casefold()
+            if source_key in source_schema_versions:
+                raise ManifestRegistrationError(
+                    "Manifest contains source-system names that collide after normalization."
+                )
             source_id = _source_system_id(source_name)
-            source_ids[source_name] = source_id
+            source_ids[source_key] = source_id
+            source_schema_versions[source_key] = source["schema_version"]
             source_document = {
                 "_id": _source_registration_id(source_id, source["schema_version"]),
                 "source_system_id": source_id,
@@ -220,24 +247,16 @@ class MongoEventStore:
 
         for mapping in manifest["event_mappings"]:
             source_name = mapping["source_system"].strip()
-            source_id = source_ids[source_name]
+            source_key = source_name.casefold()
+            source_id = source_ids[source_key]
+            schema_version = source_schema_versions[source_key]
             mapping_document = {
                 "_id": _mapping_id(
-                    source_id,
-                    next(
-                        source["schema_version"]
-                        for source in manifest["source_systems"]
-                        if source["source_system"] == source_name
-                    ),
-                    mapping["source_event_type"],
+                    source_id, schema_version, mapping["source_event_type"]
                 ),
                 "source_system_id": source_id,
                 "source_system": source_name,
-                "schema_version": next(
-                    source["schema_version"]
-                    for source in manifest["source_systems"]
-                    if source["source_system"] == source_name
-                ),
+                "schema_version": schema_version,
                 "source_event_type": mapping["source_event_type"],
                 "canonical_event_type": mapping["canonical_event_type"],
                 "semantic_definition": mapping["semantic_definition"],
