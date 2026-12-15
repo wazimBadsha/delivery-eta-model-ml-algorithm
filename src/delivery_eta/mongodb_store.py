@@ -547,10 +547,15 @@ class MongoEventStore:
                 "order_created", "restaurant_accepted", "courier_assigned",
                 "courier_arrived_restaurant", "food_ready", "order_picked_up", "delivered",
             }
-            stage_names = {
+            stage_metric_names = {
                 "order_to_assignment", "first_mile", "prep_elapsed_from_order",
                 "restaurant_acceptance", "kitchen_preparation", "last_mile",
                 "end_to_end", "courier_wait",
+            }
+            ambiguous_stage_names = {
+                "order_to_assignment", "first_mile", "prep_elapsed_from_order",
+                "restaurant_acceptance", "kitchen_preparation", "last_mile",
+                "end_to_end",
             }
             if not isinstance(lifecycle, Mapping) or set(lifecycle) != {
                 "delivered_orders",
@@ -571,7 +576,7 @@ class MongoEventStore:
                 raise SnapshotAuditRegistrationError("Event audit lifecycle counts are invalid.")
             for field_name, allowed in (
                 ("orders_missing_event", lifecycle_events),
-                ("ambiguous_stage_orders", stage_names),
+                ("ambiguous_stage_orders", ambiguous_stage_names),
             ):
                 values = lifecycle.get(field_name)
                 if (
@@ -582,7 +587,7 @@ class MongoEventStore:
                     raise SnapshotAuditRegistrationError("Event audit lifecycle breakdown is invalid.")
 
             stage_metrics = event_audit.get("stage_metrics")
-            if not isinstance(stage_metrics, Mapping) or set(stage_metrics) != stage_names:
+            if not isinstance(stage_metrics, Mapping) or not set(stage_metrics).issubset(stage_metric_names):
                 raise SnapshotAuditRegistrationError("Event audit stage metrics are invalid.")
             for metrics in stage_metrics.values():
                 if not isinstance(metrics, Mapping) or set(metrics) != {
