@@ -34,7 +34,7 @@ The equivalent additive form is O2A + FM + WT + LM, where WT = max(0, Prep Time 
 
 ## Current model-research status
 
-**Phase 0 engineering foundation and public-data retrospective benchmark completed.** The repository includes a dependency-light Python toolkit for CSV profiling, timezone-aware temporal splitting, point-in-time availability checks, a baseline model, ETA composition and tests. A pinned public Zomato dataset was downloaded, audited and used for chronological LightGBM and P75/P80 quantile experiments.
+**Repository bootstrap and public-data retrospective research milestone completed; Phase 0 overall remains open at the operator-data gate.** The repository includes a dependency-light Python toolkit for CSV profiling, timezone-aware temporal splitting, point-in-time availability checks, a baseline model, ETA composition and tests. A pinned public Zomato dataset was downloaded, audited and used for a retrospective total-time LightGBM and P75/P80 quantile experiment. This does not complete the planned stage-wise operator-data models.
 
 LightGBM reduced MAE by 7.15% over the city-type/hour median baseline on the historical holdout. Aggregate P75/P80 quantile coverage was 76.33%/80.92% after a global residual calibration offset. A follow-up city-type calibration experiment did not improve aggregate coverage and was not promoted. These are research-only results, not production validation or customer-promise guarantees.
 
