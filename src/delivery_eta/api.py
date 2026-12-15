@@ -22,6 +22,7 @@ from pydantic import (
 from .event_audit import EventAuditInputError, audit_operational_event_csv
 from .mongodb_store import (
     EventMappingNotApprovedError,
+    MongoConfigurationError,
     MongoSettings,
     MongoStoreError,
     SourceNotRegisteredError,
@@ -114,11 +115,17 @@ async def lifespan(application: FastAPI):
         yield
         return
 
+    ingestion_token = os.getenv("DELIVERY_ETA_INGESTION_TOKEN")
+    if ingestion_token and len(ingestion_token) < 32:
+        raise MongoConfigurationError(
+            "DELIVERY_ETA_INGESTION_TOKEN must contain at least 32 characters."
+        )
+
     client, event_store = create_mongo_event_store(settings)
     application.state.mongo_client = client
     application.state.event_store = event_store
     application.state.database_status = "connected"
-    application.state.ingestion_token = os.getenv("DELIVERY_ETA_INGESTION_TOKEN")
+    application.state.ingestion_token = ingestion_token
 
     try:
         yield
@@ -232,7 +239,9 @@ def ingest_event_batch(
             status_code=503,
             detail="Event ingestion is not configured for this environment.",
         )
-    if not ingestion_token or not hmac.compare_digest(ingestion_token, expected_token):
+    if not ingestion_token or not hmac.compare_digest(
+        ingestion_token.encode("utf-8"), expected_token.encode("utf-8")
+    ):
         raise HTTPException(status_code=401, detail="Invalid ingestion credentials.")
 
     try:
