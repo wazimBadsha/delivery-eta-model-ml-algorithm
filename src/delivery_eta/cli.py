@@ -11,6 +11,7 @@ from typing import Any
 
 from .baseline import ZoneHourMedianBaseline
 from .csv_audit import CsvAuditError, profile_csv
+from .intake_manifest import validate_operator_intake_manifest
 from .temporal import chronological_split
 
 
@@ -49,6 +50,13 @@ def build_parser() -> argparse.ArgumentParser:
     profile.add_argument("--skip-duplicate-check", action="store_true")
     profile.add_argument("--output", help="Optional JSON output path")
 
+    intake = subparsers.add_parser(
+        "validate-intake-manifest",
+        help="Validate an operator export manifest without reading or uploading the data snapshot.",
+    )
+    intake.add_argument("input", help="Path to the operator intake manifest JSON")
+    intake.add_argument("--output", help="Optional JSON output path")
+
     baseline = subparsers.add_parser(
         "baseline", help="Evaluate the zone-hour median baseline on a temporal holdout."
     )
@@ -74,6 +82,37 @@ def main(argv: list[str] | None = None) -> int:
             )
             _write_json(report, args.output)
             return 0
+
+        if args.command == "validate-intake-manifest":
+            try:
+                manifest = json.loads(Path(args.input).read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                _write_json(
+                    {
+                        "manifest_status": "invalid",
+                        "training_readiness": "not_established_by_manifest_validation",
+                        "error_codes": ["invalid_json"],
+                        "counts": {"source_systems": 0, "event_mappings": 0},
+                        "privacy_attestation": "not_validated",
+                    },
+                    args.output,
+                )
+                return 2
+            except UnicodeError:
+                _write_json(
+                    {
+                        "manifest_status": "invalid",
+                        "training_readiness": "not_established_by_manifest_validation",
+                        "error_codes": ["manifest_must_be_utf8"],
+                        "counts": {"source_systems": 0, "event_mappings": 0},
+                        "privacy_attestation": "not_validated",
+                    },
+                    args.output,
+                )
+                return 2
+            report = validate_operator_intake_manifest(manifest)
+            _write_json(report, args.output)
+            return 0 if report["manifest_status"] == "structurally_valid" else 2
 
         rows = _read_csv(args.input)
         split = chronological_split(
