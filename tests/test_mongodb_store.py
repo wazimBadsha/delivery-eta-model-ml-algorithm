@@ -7,6 +7,7 @@ import unittest
 from datetime import datetime, timezone
 from typing import Any
 
+from delivery_eta.event_audit import audit_operational_event_csv
 from delivery_eta.mongodb_store import (
     EventMappingNotApprovedError,
     MongoConfigurationError,
@@ -141,6 +142,7 @@ def sample_snapshot_audit_report() -> dict[str, Any]:
             "expected_row_count": 1250,
             "actual_row_count": 1250,
             "row_count_matches": True,
+            "row_count_complete": True,
             "byte_count": 4096,
             "content_status": "verified",
         },
@@ -151,11 +153,13 @@ def sample_snapshot_audit_report() -> dict[str, Any]:
             "rejected_rows": 0,
             "error_counts": {},
         },
-        "event_audit": {
-            "quality_status": "pass",
-            "input": {"rows_seen": 1250, "valid_rows": 1250, "invalid_rows": 0},
-            "integrity": {"duplicate_event_ids": 0},
-        },
+        "event_audit": audit_operational_event_csv(
+            (
+                "order_id,event_id,event_type,event_time,ingested_at,source_system,schema_version\\n"
+                "pseudo-order-001,source-event-001,order_created,"
+                "2026-10-04T04:30:00+00:00,2026-10-04T04:30:02+00:00,oms,v3\\n"
+            ).encode("utf-8")
+        ),
         "overall_status": "verified",
         "error_codes": [],
         "training_readiness": "not_established_by_snapshot_audit",
@@ -280,6 +284,20 @@ class MongoEventStoreTests(unittest.TestCase):
     def test_snapshot_audit_rejects_report_bound_to_another_checksum(self) -> None:
         report = sample_snapshot_audit_report()
         report["snapshot"]["expected_sha256"] = "b" * 64
+        with self.assertRaises(SnapshotAuditRegistrationError):
+            self.store.record_snapshot_audit(self.manifest, report)
+        self.assertEqual(len(self.database["data_quality_reports"].documents), 0)
+
+    def test_snapshot_audit_rejects_unapproved_report_fields(self) -> None:
+        report = sample_snapshot_audit_report()
+        report["local_path"] = "/private/operator/export.csv"
+        with self.assertRaises(SnapshotAuditRegistrationError):
+            self.store.record_snapshot_audit(self.manifest, report)
+        self.assertEqual(len(self.database["data_quality_reports"].documents), 0)
+
+    def test_snapshot_audit_rejects_inconsistent_verified_evidence(self) -> None:
+        report = sample_snapshot_audit_report()
+        report["snapshot"]["actual_sha256"] = "b" * 64
         with self.assertRaises(SnapshotAuditRegistrationError):
             self.store.record_snapshot_audit(self.manifest, report)
         self.assertEqual(len(self.database["data_quality_reports"].documents), 0)
