@@ -59,6 +59,10 @@ class SourceNotRegisteredError(MongoStoreError):
     """A source system and schema version have not been registered."""
 
 
+class SnapshotAuditRegistrationError(MongoStoreError):
+    """Snapshot audit evidence cannot be linked to its registered immutable snapshot."""
+
+
 class EventMappingNotApprovedError(MongoStoreError):
     """A source event has no approved canonical event mapping."""
 
@@ -190,7 +194,7 @@ class MongoEventStore:
         if existing is None:
             raise MongoStoreError("MongoDB did not return the registered metadata record.")
 
-        immutable_fields = set(document) - {"registered_at"}
+        immutable_fields = set(document) - {"registered_at", "created_at"}
         if any(
             _normalise_bson_value(existing.get(key))
             != _normalise_bson_value(document.get(key))
@@ -325,6 +329,105 @@ class MongoEventStore:
         )
         counts["snapshots_created" if created else "snapshots_already_registered"] += 1
         return counts
+
+
+    def record_snapshot_audit(
+        self, manifest: Any, audit_report: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """Append an immutable aggregate audit report for an already registered snapshot."""
+        manifest_report = validate_operator_intake_manifest(manifest)
+        if manifest_report["manifest_status"] != "structurally_valid":
+            raise SnapshotAuditRegistrationError(
+                "A structurally valid intake manifest is required."
+            )
+        if audit_report.get("snapshot_audit_version") != "1.0":
+            raise SnapshotAuditRegistrationError("Unsupported snapshot audit report version.")
+
+        export = manifest["export"]
+        snapshot_reference = export["snapshot_reference"]
+        if audit_report.get("snapshot_reference") != snapshot_reference:
+            raise SnapshotAuditRegistrationError(
+                "Snapshot audit report does not match the manifest snapshot reference."
+            )
+
+        snapshot_id = _stable_id("snapshot", snapshot_reference)
+        registered_snapshot = self._find_one(
+            self._collection("dataset_snapshots"),
+            {"_id": snapshot_id},
+            "MongoDB snapshot registry lookup failed.",
+        )
+        if registered_snapshot is None:
+            raise SnapshotAuditRegistrationError(
+                "Register the intake manifest before recording its snapshot audit."
+            )
+
+        snapshot_metadata = audit_report.get("snapshot")
+        if not isinstance(snapshot_metadata, Mapping):
+            raise SnapshotAuditRegistrationError("Snapshot verification metadata is missing.")
+        if (
+            registered_snapshot.get("snapshot_sha256") != export["snapshot_sha256"]
+            or registered_snapshot.get("row_count") != export["row_count"]
+            or snapshot_metadata.get("expected_sha256") != export["snapshot_sha256"]
+            or snapshot_metadata.get("expected_row_count") != export["row_count"]
+        ):
+            raise SnapshotAuditRegistrationError(
+                "Snapshot audit metadata does not match the registered snapshot contract."
+            )
+
+        privacy = audit_report.get("privacy")
+        if (
+            not isinstance(privacy, Mapping)
+            or privacy.get("raw_rows_persisted") is not False
+            or privacy.get("identifiers_returned") is not False
+            or privacy.get("local_path_returned") is not False
+        ):
+            raise SnapshotAuditRegistrationError(
+                "Only aggregate-only snapshot audit reports can be persisted."
+            )
+
+        encoded_report = json.dumps(
+            audit_report,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+        report_sha256 = hashlib.sha256(encoded_report).hexdigest()
+        audit_id = _stable_id("snapshot-audit", snapshot_id, report_sha256)
+        event_audit = audit_report.get("event_audit") or {}
+        now = datetime.now(timezone.utc)
+        document = {
+            "_id": audit_id,
+            "audit_id": audit_id,
+            "audit_type": "operator_snapshot_audit",
+            "audit_version": audit_report["snapshot_audit_version"],
+            "snapshot_id": snapshot_id,
+            "snapshot_reference": snapshot_reference,
+            "export_reference": export["export_reference"],
+            "expected_sha256": snapshot_metadata.get("expected_sha256"),
+            "actual_sha256": snapshot_metadata.get("actual_sha256"),
+            "expected_row_count": snapshot_metadata.get("expected_row_count"),
+            "actual_row_count": snapshot_metadata.get("actual_row_count"),
+            "byte_count": snapshot_metadata.get("byte_count"),
+            "content_status": snapshot_metadata.get("content_status"),
+            "source_contract_status": (
+                audit_report.get("source_contract", {}).get("status", "not_run")
+            ),
+            "event_quality_status": event_audit.get("quality_status", "not_run"),
+            "overall_status": audit_report.get("overall_status", "rejected"),
+            "report_sha256": report_sha256,
+            "aggregate_report": dict(audit_report),
+            "created_at": now,
+        }
+        created = self._insert_immutable(
+            self._collection("data_quality_reports"), document
+        )
+        return {
+            "audit_id": audit_id,
+            "created": created,
+            "already_recorded": not created,
+            "report_sha256": report_sha256,
+        }
 
     def ingest_batch(
         self,
