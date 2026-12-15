@@ -47,6 +47,8 @@ def _stable_event_id(source_system: str, event_id: str) -> str:
 
 def _base_report(manifest: Mapping[str, Any]) -> dict[str, Any]:
     export = manifest.get("export", {})
+    if not isinstance(export, Mapping):
+        export = {}
     return {
         "snapshot_audit_version": SNAPSHOT_AUDIT_VERSION,
         "snapshot_id": (
@@ -100,6 +102,10 @@ def _finish(
     report["source_contract"]["status"] = "pass" if source_contract_ok else "rejected"
     report["source_contract"]["error_counts"] = dict(sorted(errors.items()))
     report["event_audit"] = event_audit
+    if event_audit is not None and event_audit.get("quality_status") == "warnings":
+        errors["lifecycle_audit_warnings"] += 1
+    elif event_audit is not None and event_audit.get("quality_status") == "blocked":
+        errors["lifecycle_audit_blocked"] += 1
     report["error_codes"] = sorted(
         set(errors)
         | (
