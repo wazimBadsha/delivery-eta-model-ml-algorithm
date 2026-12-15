@@ -331,6 +331,172 @@ class MongoEventStore:
         return counts
 
 
+    @staticmethod
+    def _validate_snapshot_audit_report(
+        audit_report: Any, export: Mapping[str, Any], snapshot_id: str
+    ) -> Mapping[str, Any]:
+        """Reject forged/inconsistent reports and unapproved fields before persistence."""
+        allowed_top_level = {
+            "snapshot_audit_version",
+            "snapshot_id",
+            "snapshot",
+            "source_contract",
+            "event_audit",
+            "overall_status",
+            "error_codes",
+            "training_readiness",
+            "privacy",
+        }
+        if not isinstance(audit_report, Mapping):
+            raise SnapshotAuditRegistrationError("Snapshot audit report must be an object.")
+        if set(audit_report) != allowed_top_level:
+            raise SnapshotAuditRegistrationError(
+                "Snapshot audit report contains missing or unsupported fields."
+            )
+        if audit_report.get("snapshot_audit_version") != "1.0":
+            raise SnapshotAuditRegistrationError("Unsupported snapshot audit report version.")
+        if audit_report.get("snapshot_id") != snapshot_id:
+            raise SnapshotAuditRegistrationError(
+                "Snapshot audit report does not match the manifest snapshot identity."
+            )
+        if audit_report.get("training_readiness") != "not_established_by_snapshot_audit":
+            raise SnapshotAuditRegistrationError(
+                "Snapshot audit report cannot establish training readiness."
+            )
+
+        snapshot = audit_report.get("snapshot")
+        allowed_snapshot_fields = {
+            "expected_sha256",
+            "actual_sha256",
+            "checksum_matches",
+            "expected_row_count",
+            "actual_row_count",
+            "row_count_matches",
+            "row_count_complete",
+            "byte_count",
+            "content_status",
+        }
+        if not isinstance(snapshot, Mapping) or set(snapshot) != allowed_snapshot_fields:
+            raise SnapshotAuditRegistrationError(
+                "Snapshot verification metadata is incomplete or unsupported."
+            )
+
+        expected_sha256 = export["snapshot_sha256"]
+        actual_sha256 = snapshot.get("actual_sha256")
+        expected_rows = export["row_count"]
+        actual_rows = snapshot.get("actual_row_count")
+        byte_count = snapshot.get("byte_count")
+        row_count_complete = snapshot.get("row_count_complete")
+        if (
+            snapshot.get("expected_sha256") != expected_sha256
+            or snapshot.get("expected_row_count") != expected_rows
+            or not isinstance(actual_sha256, str)
+            or not re.fullmatch(r"^[0-9a-f]{64}$", actual_sha256)
+            or type(byte_count) is not int
+            or byte_count <= 0
+            or type(row_count_complete) is not bool
+            or (actual_rows is not None and (type(actual_rows) is not int or actual_rows < 0))
+        ):
+            raise SnapshotAuditRegistrationError(
+                "Snapshot verification metadata does not match the registered contract."
+            )
+
+        checksum_matches = actual_sha256 == expected_sha256
+        row_count_matches = (
+            row_count_complete and actual_rows == expected_rows
+        )
+        content_verified = checksum_matches and row_count_matches
+        if (
+            type(snapshot.get("checksum_matches")) is not bool
+            or snapshot["checksum_matches"] is not checksum_matches
+            or type(snapshot.get("row_count_matches")) is not bool
+            or snapshot["row_count_matches"] is not row_count_matches
+            or snapshot.get("content_status")
+            != ("verified" if content_verified else "rejected")
+        ):
+            raise SnapshotAuditRegistrationError(
+                "Snapshot verification status is inconsistent with its evidence."
+            )
+
+        source_contract = audit_report.get("source_contract")
+        if not isinstance(source_contract, Mapping) or set(source_contract) != {
+            "status",
+            "declared_source_count",
+            "mapped_rows",
+            "rejected_rows",
+            "error_counts",
+        }:
+            raise SnapshotAuditRegistrationError("Source contract summary is invalid.")
+        if source_contract.get("status") not in {"pass", "rejected", "not_run"}:
+            raise SnapshotAuditRegistrationError("Source contract status is invalid.")
+
+        event_audit = audit_report.get("event_audit")
+        if event_audit is not None:
+            if not isinstance(event_audit, Mapping) or set(event_audit) != {
+                "quality_status",
+                "training_readiness",
+                "privacy",
+                "input",
+                "integrity",
+                "order_lifecycle",
+                "stage_metrics",
+                "limitations",
+            }:
+                raise SnapshotAuditRegistrationError("Event audit report shape is invalid.")
+            if event_audit.get("quality_status") not in {"pass", "warnings", "blocked"}:
+                raise SnapshotAuditRegistrationError("Event audit quality status is invalid.")
+
+        overall_status = audit_report.get("overall_status")
+        if overall_status not in {"verified", "verified_with_warnings", "rejected"}:
+            raise SnapshotAuditRegistrationError("Snapshot audit status is invalid.")
+        if overall_status == "verified" and not (
+            content_verified
+            and source_contract.get("status") == "pass"
+            and isinstance(event_audit, Mapping)
+            and event_audit.get("quality_status") == "pass"
+        ):
+            raise SnapshotAuditRegistrationError(
+                "A verified audit requires matching content, source contract and event audit."
+            )
+        if overall_status == "verified_with_warnings" and not (
+            content_verified
+            and source_contract.get("status") == "pass"
+            and isinstance(event_audit, Mapping)
+            and event_audit.get("quality_status") == "warnings"
+        ):
+            raise SnapshotAuditRegistrationError(
+                "A warning audit requires verified content and warning-only event diagnostics."
+            )
+        if overall_status == "rejected" and (
+            content_verified
+            and source_contract.get("status") == "pass"
+            and isinstance(event_audit, Mapping)
+            and event_audit.get("quality_status") == "pass"
+        ):
+            raise SnapshotAuditRegistrationError(
+                "A rejected audit conflicts with its reported passing evidence."
+            )
+
+        privacy = audit_report.get("privacy")
+        if (
+            not isinstance(privacy, Mapping)
+            or set(privacy)
+            != {
+                "raw_rows_persisted",
+                "identifiers_returned",
+                "local_path_returned",
+                "processing",
+            }
+            or privacy.get("raw_rows_persisted") is not False
+            or privacy.get("identifiers_returned") is not False
+            or privacy.get("local_path_returned") is not False
+            or privacy.get("processing") != "local_in_memory_aggregate_only"
+        ):
+            raise SnapshotAuditRegistrationError(
+                "Only strict aggregate-only snapshot audit reports can be persisted."
+            )
+        return audit_report
+
     def record_snapshot_audit(
         self, manifest: Any, audit_report: Mapping[str, Any]
     ) -> dict[str, Any]:
@@ -340,16 +506,12 @@ class MongoEventStore:
             raise SnapshotAuditRegistrationError(
                 "A structurally valid intake manifest is required."
             )
-        if audit_report.get("snapshot_audit_version") != "1.0":
-            raise SnapshotAuditRegistrationError("Unsupported snapshot audit report version.")
-
         export = manifest["export"]
         snapshot_reference = export["snapshot_reference"]
         snapshot_id = _stable_id("snapshot", snapshot_reference)
-        if audit_report.get("snapshot_id") != snapshot_id:
-            raise SnapshotAuditRegistrationError(
-                "Snapshot audit report does not match the manifest snapshot identity."
-            )
+        validated_report = self._validate_snapshot_audit_report(
+            audit_report, export, snapshot_id
+        )
         registered_snapshot = self._find_one(
             self._collection("dataset_snapshots"),
             {"_id": snapshot_id},
@@ -359,33 +521,16 @@ class MongoEventStore:
             raise SnapshotAuditRegistrationError(
                 "Register the intake manifest before recording its snapshot audit."
             )
-
-        snapshot_metadata = audit_report.get("snapshot")
-        if not isinstance(snapshot_metadata, Mapping):
-            raise SnapshotAuditRegistrationError("Snapshot verification metadata is missing.")
         if (
             registered_snapshot.get("snapshot_sha256") != export["snapshot_sha256"]
             or registered_snapshot.get("row_count") != export["row_count"]
-            or snapshot_metadata.get("expected_sha256") != export["snapshot_sha256"]
-            or snapshot_metadata.get("expected_row_count") != export["row_count"]
         ):
             raise SnapshotAuditRegistrationError(
-                "Snapshot audit metadata does not match the registered snapshot contract."
-            )
-
-        privacy = audit_report.get("privacy")
-        if (
-            not isinstance(privacy, Mapping)
-            or privacy.get("raw_rows_persisted") is not False
-            or privacy.get("identifiers_returned") is not False
-            or privacy.get("local_path_returned") is not False
-        ):
-            raise SnapshotAuditRegistrationError(
-                "Only aggregate-only snapshot audit reports can be persisted."
+                "Registered snapshot metadata conflicts with the intake manifest."
             )
 
         encoded_report = json.dumps(
-            audit_report,
+            validated_report,
             sort_keys=True,
             separators=(",", ":"),
             ensure_ascii=False,
@@ -393,13 +538,14 @@ class MongoEventStore:
         ).encode("utf-8")
         report_sha256 = hashlib.sha256(encoded_report).hexdigest()
         audit_id = _stable_id("snapshot-audit", snapshot_id, report_sha256)
-        event_audit = audit_report.get("event_audit") or {}
+        snapshot_metadata = validated_report["snapshot"]
+        event_audit = validated_report.get("event_audit") or {}
         now = datetime.now(timezone.utc)
         document = {
             "_id": audit_id,
             "audit_id": audit_id,
             "audit_type": "operator_snapshot_audit",
-            "audit_version": audit_report["snapshot_audit_version"],
+            "audit_version": validated_report["snapshot_audit_version"],
             "snapshot_id": snapshot_id,
             "expected_sha256": snapshot_metadata.get("expected_sha256"),
             "actual_sha256": snapshot_metadata.get("actual_sha256"),
@@ -408,12 +554,12 @@ class MongoEventStore:
             "byte_count": snapshot_metadata.get("byte_count"),
             "content_status": snapshot_metadata.get("content_status"),
             "source_contract_status": (
-                audit_report.get("source_contract", {}).get("status", "not_run")
+                validated_report.get("source_contract", {}).get("status", "not_run")
             ),
             "event_quality_status": event_audit.get("quality_status", "not_run"),
-            "overall_status": audit_report.get("overall_status", "rejected"),
+            "overall_status": validated_report.get("overall_status", "rejected"),
             "report_sha256": report_sha256,
-            "aggregate_report": dict(audit_report),
+            "aggregate_report": dict(validated_report),
             "created_at": now,
         }
         created = self._insert_immutable(
