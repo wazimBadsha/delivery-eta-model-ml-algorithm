@@ -53,7 +53,16 @@ Each event carries a source event time and source ingestion time with explicit t
 
 ## MongoDB environment configuration
 
-Copy `.env.example` to `.env` and set:
+Copy `.env.example` to `.env`, replace the placeholders, then export the values into your current shell before running the API or CLI:
+
+```bash
+set -a
+source .env
+set +a
+```
+
+The application reads process environment variables; it does not automatically load `.env` files.
+
 
 - `MONGODB_URI`: Atlas SRV connection string for a dedicated user with only `readWrite` on `delivery_eta`.
 - `MONGODB_DATABASE=delivery_eta`.
