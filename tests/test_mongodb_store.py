@@ -133,7 +133,7 @@ def sample_event() -> dict[str, Any]:
 def sample_snapshot_audit_report() -> dict[str, Any]:
     return {
         "snapshot_audit_version": "1.0",
-        "snapshot_reference": "controlled-snapshot-ref-01",
+        "snapshot_id": _stable_id("snapshot", "controlled-snapshot-ref-01"),
         "snapshot": {
             "expected_sha256": "a" * 64,
             "actual_sha256": "a" * 64,
@@ -275,7 +275,7 @@ class MongoEventStoreTests(unittest.TestCase):
         self.assertNotIn("raw_rows", saved)
         self.assertNotIn("snapshot_path", saved)
         self.assertNotIn("source-event-001", json.dumps(saved))
-        self.assertEqual(saved["snapshot_id"], report["snapshot_reference"] and saved["snapshot_id"])
+        self.assertEqual(saved["snapshot_id"], _stable_id("snapshot", "controlled-snapshot-ref-01"))
 
     def test_snapshot_audit_rejects_report_bound_to_another_checksum(self) -> None:
         report = sample_snapshot_audit_report()
