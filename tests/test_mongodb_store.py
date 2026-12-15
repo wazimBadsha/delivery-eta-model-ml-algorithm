@@ -169,6 +169,38 @@ class MongoEventStoreTests(unittest.TestCase):
         self.assertEqual(snapshot["snapshot_sha256"], "a" * 64)
         self.assertNotIn("raw_rows", snapshot)
 
+
+    def test_registration_reuses_mapping_across_export_snapshots(self) -> None:
+        next_export = copy.deepcopy(self.manifest)
+        next_export["export"]["export_reference"] = "export-ref-02"
+        next_export["export"]["snapshot_reference"] = "controlled-snapshot-ref-02"
+        next_export["export"]["snapshot_sha256"] = "b" * 64
+        result = self.store.register_intake_manifest(next_export)
+        self.assertEqual(result["source_systems_already_registered"], 1)
+        self.assertEqual(result["event_mappings_already_registered"], 1)
+        self.assertEqual(result["snapshots_created"], 1)
+        self.assertEqual(len(self.database["event_mappings"].documents), 1)
+        self.assertEqual(len(self.database["dataset_snapshots"].documents), 2)
+
+    def test_registration_handles_pymongo_naive_utc_datetime_decoding(self) -> None:
+        def make_bson_dates_naive(value: Any) -> Any:
+            if isinstance(value, datetime):
+                return value.astimezone(timezone.utc).replace(tzinfo=None)
+            if isinstance(value, dict):
+                return {key: make_bson_dates_naive(item) for key, item in value.items()}
+            if isinstance(value, list):
+                return [make_bson_dates_naive(item) for item in value]
+            return value
+
+        for collection in self.database.collections.values():
+            for identity, document in list(collection.documents.items()):
+                collection.documents[identity] = make_bson_dates_naive(document)
+
+        repeated = self.store.register_intake_manifest(self.manifest)
+        self.assertEqual(repeated["source_systems_already_registered"], 1)
+        self.assertEqual(repeated["event_mappings_already_registered"], 1)
+        self.assertEqual(repeated["snapshots_already_registered"], 1)
+
     def test_conflicting_approved_mapping_is_rejected(self) -> None:
         changed = copy.deepcopy(self.manifest)
         changed["event_mappings"][0]["canonical_event_type"] = "delivered"
