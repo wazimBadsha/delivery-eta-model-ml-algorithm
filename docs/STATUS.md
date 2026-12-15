@@ -14,7 +14,7 @@
 - A responsive showcase UI, illustrative stage calculator, read-only benchmark endpoint, read-only operational-event CSV audit, synthetic-only walkthrough, operator intake-manifest validator, and Docker packaging are implemented.
 
 
-## MongoDB operational data foundation v1 (feature branch; CI pending)
+## MongoDB operational data foundation v1 (PR #12; CI verified)
 
 The Atlas infrastructure is provisioned in the `delivery-eta-ml-project` project. The `delivery_eta` database contains seven empty collections: `source_systems`, `event_mappings`, `ingestion_runs`, `operational_events`, `dataset_snapshots`, `data_quality_reports` and `model_experiments`. Fourteen secondary query indexes were created. No operator/customer/courier event rows have been inserted and the existing `sample_mflix` sample database was not modified.
 
