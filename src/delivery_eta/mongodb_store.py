@@ -338,7 +338,7 @@ class MongoEventStore:
         source_id = _source_system_id(source_name)
         source_record = self._find_one(
             self._collection("source_systems"),
-            {"_id": _source_registration_id(source_id, schema_version)},
+            {"source_system_id": source_id, "schema_version": schema_version},
             "MongoDB source registry lookup failed.",
         )
         if source_record is None or source_record.get("status") != "active":
@@ -353,9 +353,9 @@ class MongoEventStore:
                 mapping = self._find_one(
                     self._collection("event_mappings"),
                     {
-                        "_id": _mapping_id(
-                            source_id, schema_version, source_event_type
-                        )
+                        "source_system_id": source_id,
+                        "schema_version": schema_version,
+                        "source_event_type": source_event_type,
                     },
                     "MongoDB event mapping lookup failed.",
                 )
@@ -439,7 +439,7 @@ class MongoEventStore:
                     )
                     existing = self._find_one(
                         event_collection,
-                        {"_id": identity},
+                        {"source_system_id": source_id, "source_event_id": event_id},
                         "MongoDB event verification failed.",
                     )
                 except Exception as exc:
@@ -447,7 +447,7 @@ class MongoEventStore:
                         raise
                     existing = self._find_one(
                         event_collection,
-                        {"_id": identity},
+                        {"source_system_id": source_id, "source_event_id": event_id},
                         "MongoDB duplicate-event verification failed.",
                     )
                     if existing is None:
