@@ -3,7 +3,8 @@
 ## Requirements
 
 - Python 3.11 or newer.
-- No runtime third-party dependencies are required for the initial audit/baseline toolkit.
+- The core audit/baseline toolkit has no runtime third-party dependencies.
+- The FastAPI showcase and MongoDB integration use the optional `app` extra.
 
 ## Setup
 
@@ -11,7 +12,7 @@
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -e .
+python -m pip install -e ".[app]"
 ```
 
 ## Run tests
@@ -19,6 +20,8 @@ python -m pip install -e .
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+Tests use fakes for MongoDB repository behavior and do not require a live Atlas cluster or production credentials.
 
 ## Validate an operator export intake manifest
 
@@ -30,6 +33,35 @@ delivery-eta validate-intake-manifest /secure/path/operator-export-manifest.json
 ```
 
 A structurally valid manifest exits with status `0`; invalid JSON or an invalid manifest exits with status `2`. Diagnostics contain error codes and counts only. Keep the raw export and manifest in the operator's approved access-controlled storage, not in Git.
+
+## Register approved source and event metadata
+
+After the manifest's data-owner, privacy, semantic and point-in-time approval references have been independently verified, configure the MongoDB environment and run:
+
+```bash
+delivery-eta register-intake-manifest /secure/path/operator-export-manifest.json \
+  --confirm-operator-approvals
+```
+
+This command writes source-system/schema metadata, approved event mappings and snapshot metadata references to Atlas. It does not upload the raw snapshot or certify that the declared approvals and privacy controls are valid. The explicit flag is an operator acknowledgement, not an approval system. See [MongoDB Atlas configuration](operations/MONGODB_CONFIGURATION.md).
+
+## Ingest lifecycle events
+
+The FastAPI app enables `POST /api/v1/events/ingest` only when `MONGODB_URI` and `DELIVERY_ETA_INGESTION_TOKEN` are configured. The endpoint requires the `X-Delivery-ETA-Ingestion-Token` header and accepts 1–500 minimal lifecycle events per request. It rejects unknown payload fields and source event types without an approved mapping for the exact source/schema version.
+
+Each event carries a source event time and source ingestion time with explicit timezone offsets. The API normalizes both to UTC, persists aggregate ingestion-run status, deduplicates by deterministic source-scoped event identity, and reports changed-content reuse as a conflict. It does not overwrite an earlier event. A failed batch may contain previously committed events; retry is safe at the event identity level.
+
+## MongoDB environment configuration
+
+Copy `.env.example` to `.env` and set:
+
+- `MONGODB_URI`: Atlas SRV connection string for a dedicated user with only `readWrite` on `delivery_eta`.
+- `MONGODB_DATABASE=delivery_eta`.
+- `DELIVERY_ETA_INGESTION_TOKEN`: unique random token with at least 32 characters.
+
+The actual `.env` file is ignored by Git; never commit populated credentials. The credentials shared during setup must be rotated, and the Atlas administrator users must not be used by the application.
+
+For GitHub Actions, configure `MONGODB_URI` and `DELIVERY_ETA_INGESTION_TOKEN` as repository/environment secrets and `MONGODB_DATABASE` as a variable in **Settings → Secrets and variables → Actions**. Do not place credentials in workflow files or expose them to untrusted fork pull requests. The current public-dataset CI does not connect to Atlas.
 
 ## Profile a dataset
 
@@ -56,14 +88,6 @@ delivery-eta baseline /path/to/orders.csv \
 ```
 
 The cutoff must be selected before looking at test outcomes. Compare all future models on the same temporal holdout. The zone-hour baseline is a sanity benchmark, not evidence of production readiness.
-
-## MongoDB environment configuration
-
-Copy `.env.example` to `.env` and set the Atlas URI using a dedicated least-privilege database user. The real `.env` file is ignored by Git; never commit populated credentials.
-
-For GitHub Actions, configure `MONGODB_URI` as a repository/environment secret and `MONGODB_DATABASE` as a repository variable in **Settings → Secrets and variables → Actions**. Do not add credentials to workflow files. See [MongoDB Atlas configuration](operations/MONGODB_CONFIGURATION.md).
-
-This is configuration scaffolding only: the current application and CI workflows do not yet connect to MongoDB.
 
 ## Synthetic fixture
 
