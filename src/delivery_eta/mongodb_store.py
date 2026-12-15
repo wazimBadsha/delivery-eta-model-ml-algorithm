@@ -345,12 +345,11 @@ class MongoEventStore:
 
         export = manifest["export"]
         snapshot_reference = export["snapshot_reference"]
-        if audit_report.get("snapshot_reference") != snapshot_reference:
-            raise SnapshotAuditRegistrationError(
-                "Snapshot audit report does not match the manifest snapshot reference."
-            )
-
         snapshot_id = _stable_id("snapshot", snapshot_reference)
+        if audit_report.get("snapshot_id") != snapshot_id:
+            raise SnapshotAuditRegistrationError(
+                "Snapshot audit report does not match the manifest snapshot identity."
+            )
         registered_snapshot = self._find_one(
             self._collection("dataset_snapshots"),
             {"_id": snapshot_id},
@@ -402,8 +401,6 @@ class MongoEventStore:
             "audit_type": "operator_snapshot_audit",
             "audit_version": audit_report["snapshot_audit_version"],
             "snapshot_id": snapshot_id,
-            "snapshot_reference": snapshot_reference,
-            "export_reference": export["export_reference"],
             "expected_sha256": snapshot_metadata.get("expected_sha256"),
             "actual_sha256": snapshot_metadata.get("actual_sha256"),
             "expected_row_count": snapshot_metadata.get("expected_row_count"),
