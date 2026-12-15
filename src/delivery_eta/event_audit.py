@@ -30,6 +30,14 @@ STAGE_PAIRS = {
     "last_mile": ("order_picked_up", "delivered"),
     "end_to_end": ("order_created", "delivered"),
 }
+DELIVERED_REQUIRED_EVENTS = (
+    "order_created",
+    "courier_assigned",
+    "courier_arrived_restaurant",
+    "food_ready",
+    "order_picked_up",
+    "delivered",
+)
 
 
 class EventAuditInputError(ValueError):
@@ -101,21 +109,22 @@ def audit_operational_event_csv(content: bytes) -> dict[str, Any]:
     future_or_clock_skewed_events = 0
     event_lags: list[float] = []
     event_counts: Counter[str] = Counter()
+    # Track every non-empty ID occurrence before row validation. A malformed first
+    # occurrence must not make a later reuse look unique.
     seen_event_ids: dict[str, str] = {}
     events_by_order: dict[str, dict[str, list[datetime]]] = defaultdict(
         lambda: defaultdict(list)
     )
-    row_errors: list[dict[str, Any]] = []
+    row_error_counts: Counter[str] = Counter()
     input_rows = 0
 
-    def record_error(row_number: int, reasons: list[str]) -> None:
+    def record_error(reasons: list[str]) -> None:
         nonlocal invalid_rows
         invalid_rows += 1
-        if len(row_errors) < 10:
-            row_errors.append({"row": row_number, "reasons": reasons})
+        row_error_counts.update(set(reasons))
 
     try:
-        for row_number, row in enumerate(reader, start=2):
+        for row in reader:
             if not row or all(value in (None, "") for value in row.values()):
                 continue
             input_rows += 1
@@ -162,18 +171,20 @@ def audit_operational_event_csv(content: bytes) -> dict[str, Any]:
 
             event_id = values["event_id"]
             order_id = values["order_id"]
-            if event_id and event_id in seen_event_ids:
-                duplicate_event_ids += 1
-                if seen_event_ids[event_id] != order_id:
-                    duplicate_event_id_cross_order += 1
-                reasons.append("duplicate_event_id")
+            if event_id:
+                if event_id in seen_event_ids:
+                    duplicate_event_ids += 1
+                    if seen_event_ids[event_id] != order_id:
+                        duplicate_event_id_cross_order += 1
+                    reasons.append("duplicate_event_id")
+                else:
+                    seen_event_ids[event_id] = order_id
 
             if reasons:
-                record_error(row_number, sorted(set(reasons)))
+                record_error(reasons)
                 continue
 
             assert event_time is not None and ingested_at is not None
-            seen_event_ids[event_id] = order_id
             lag_minutes = (ingested_at - event_time).total_seconds() / 60.0
             event_lags.append(lag_minutes)
             if lag_minutes < 0:
@@ -193,17 +204,28 @@ def audit_operational_event_csv(content: bytes) -> dict[str, Any]:
     complete_delivery_orders = 0
     cancelled_orders = 0
     delivered_and_cancelled_orders = 0
+    delivered_orders = 0
+    delivered_orders_missing_required_events = 0
 
     for by_type in events_by_order.values():
-        if "cancelled" in by_type:
+        is_delivered = "delivered" in by_type
+        is_cancelled = "cancelled" in by_type
+        if is_cancelled:
             cancelled_orders += 1
-            if "delivered" in by_type:
-                delivered_and_cancelled_orders += 1
+        if is_delivered:
+            delivered_orders += 1
+        if is_delivered and is_cancelled:
+            delivered_and_cancelled_orders += 1
+            chronology_violations += 1
 
         unique_times: dict[str, datetime] = {}
         for event_type, timestamps in by_type.items():
             if len(timestamps) == 1:
                 unique_times[event_type] = timestamps[0]
+
+        if is_delivered:
+            if any(event not in unique_times for event in DELIVERED_REQUIRED_EVENTS):
+                delivered_orders_missing_required_events += 1
 
         order_stage_values: dict[str, float] = {}
         for stage_name, (start_event, end_event) in STAGE_PAIRS.items():
@@ -251,7 +273,12 @@ def audit_operational_event_csv(content: bytes) -> dict[str, Any]:
 
     if valid_rows == 0:
         quality_status = "blocked"
-    elif invalid_rows or chronology_violations or future_or_clock_skewed_events:
+    elif (
+        invalid_rows
+        or chronology_violations
+        or future_or_clock_skewed_events
+        or delivered_orders_missing_required_events
+    ):
         quality_status = "warnings"
     else:
         quality_status = "pass"
@@ -275,6 +302,8 @@ def audit_operational_event_csv(content: bytes) -> dict[str, Any]:
             "duplicate_event_id_cross_order": duplicate_event_id_cross_order,
             "chronology_violations": chronology_violations,
             "future_or_clock_skewed_events": future_or_clock_skewed_events,
+            "delivered_orders_missing_required_events": delivered_orders_missing_required_events,
+            "row_error_counts": dict(sorted(row_error_counts.items())),
             "ingestion_lag_minutes": {
                 "p50": _percentile(event_lags, 0.50),
                 "p95": _percentile(event_lags, 0.95),
@@ -282,6 +311,7 @@ def audit_operational_event_csv(content: bytes) -> dict[str, Any]:
             "event_counts": {name: event_counts.get(name, 0) for name in ALLOWED_EVENT_TYPES},
         },
         "order_lifecycle": {
+            "delivered_orders": delivered_orders,
             "complete_stage_timelines": complete_delivery_orders,
             "cancelled_orders": cancelled_orders,
             "delivered_and_cancelled_orders": delivered_and_cancelled_orders,
@@ -293,7 +323,6 @@ def audit_operational_event_csv(content: bytes) -> dict[str, Any]:
         "stage_metrics": {
             name: _stage_summary(values) for name, values in stage_values.items()
         },
-        "row_error_samples": row_errors,
         "limitations": [
             "The audit checks structural and timestamp consistency, not the business meaning of each source event.",
             "The operator must approve event-to-stage mappings and timestamp semantics before stage training.",

@@ -68,6 +68,45 @@ class EventAuditTests(unittest.TestCase):
         self.assertEqual(report["input"]["invalid_rows"], 1)
         self.assertEqual(report["input"]["valid_rows"], 7)
 
+    def test_duplicate_after_invalid_first_occurrence_is_detected(self) -> None:
+        malformed_first = (
+            "ord_001,e1,order_created,not-a-timestamp,"
+            "2026-12-01T10:00:02+05:30,oms,v1\n"
+        )
+        duplicate_valid = (
+            "ord_002,e1,order_created,2026-12-01T10:00:00+05:30,"
+            "2026-12-01T10:00:02+05:30,oms,v1\n"
+        )
+        report = audit_operational_event_csv(
+            (HEADER + malformed_first + duplicate_valid).encode()
+        )
+        self.assertEqual(report["integrity"]["duplicate_event_ids"], 1)
+        self.assertEqual(report["integrity"]["duplicate_event_id_cross_order"], 1)
+        self.assertEqual(report["input"]["invalid_rows"], 2)
+        self.assertNotIn("e1", str(report))
+        self.assertNotIn("ord_001", str(report))
+
+    def test_delivered_order_with_missing_prerequisite_is_warning(self) -> None:
+        partial = (
+            "ord_002,e1,order_created,2026-12-01T10:00:00+05:30,2026-12-01T10:00:02+05:30,oms,v1\n"
+            "ord_002,e2,delivered,2026-12-01T10:24:00+05:30,2026-12-01T10:24:02+05:30,dispatch,v1\n"
+        )
+        report = audit_operational_event_csv((HEADER + partial).encode())
+        self.assertEqual(report["quality_status"], "warnings")
+        self.assertEqual(report["order_lifecycle"]["delivered_orders"], 1)
+        self.assertEqual(report["integrity"]["delivered_orders_missing_required_events"], 1)
+        self.assertNotIn("ord_002", str(report))
+
+    def test_delivered_and_cancelled_terminal_states_are_warning(self) -> None:
+        contradictory = ROWS + (
+            "ord_001,e8,cancelled,2026-12-01T10:25:00+05:30,"
+            "2026-12-01T10:25:02+05:30,oms,v1\n"
+        )
+        report = audit_operational_event_csv((HEADER + contradictory).encode())
+        self.assertEqual(report["quality_status"], "warnings")
+        self.assertEqual(report["order_lifecycle"]["delivered_and_cancelled_orders"], 1)
+        self.assertGreaterEqual(report["integrity"]["chronology_violations"], 1)
+
     def test_timezone_naive_timestamp_is_rejected_for_that_row(self) -> None:
         bad = ROWS.replace("2026-12-01T10:00:00+05:30", "2026-12-01T10:00:00")
         report = audit_operational_event_csv((HEADER + bad).encode())
