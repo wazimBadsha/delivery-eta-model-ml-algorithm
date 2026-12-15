@@ -120,7 +120,7 @@ def validate_operator_intake_manifest(manifest: Any) -> dict[str, Any]:
     else:
         try:
             ZoneInfo(timezone_name)
-        except (ZoneInfoNotFoundError, TypeError):
+        except (ZoneInfoNotFoundError, TypeError, ValueError):
             errors.add("unknown_source_timezone")
 
     if export.get("data_classification") != "pseudonymized":
