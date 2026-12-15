@@ -73,28 +73,28 @@ The event CSV audit is a structural diagnostic only. It does not certify event s
 
 ## Current blockers and open gates
 
-1. No representative, access-controlled operator event export is currently present in the repository or verified as available.
-2. The dedicated least-privilege Atlas application user has not been provisioned; the credentials disclosed in chat must be rotated. No application runtime has connected to Atlas using a restricted application identity.
+1. No representative, access-controlled operator event export and its immutable manifest have been supplied to the project or verified as available.
+2. The dedicated least-privilege Atlas application user has not been provisioned; credentials disclosed earlier must be rotated. No application runtime has connected using a restricted application identity.
 3. GitHub Actions repository/environment secrets are not configured; the available GitHub connector cannot manage the Actions secrets API.
-4. The manifest acknowledgement is not an authorization workflow. Data-owner, privacy, semantic and point-in-time approvals and referenced snapshot checksum/row count must be verified independently before registration or ingestion.
-5. Event semantics still require operator sign-off, especially food-ready vs pickup-ready vs handover, reassignments, cancellations, customer-unavailable outcomes and batching.
-6. Historical feature availability and event-time/ingestion-time provenance are not independently established for production inputs.
-7. No raw snapshot transfer/verification, scalable bulk ingestion, per-source identity, point-in-time feature dataset, stage-specific model, model-backed serving, online feature store, live routing/GPS integration, shadow deployment, dispatch integration or cloud deployment exists.
+4. Manifest approval references are not an approval workflow. Data-owner, privacy, semantic and point-in-time approvals must be independently verified. The new local snapshot audit verifies bytes, row count and structural/source mappings; it does not prove authorization or the truth of those approvals.
+5. Event semantics still require operator sign-off, especially food-ready vs pickup-ready vs physical handover, reassignments, cancellations, customer-unavailable outcomes and batching.
+6. Historical feature availability, event-time/ingestion-time provenance and late-arrival/idempotency rules must be confirmed against the real operator source systems.
+7. The snapshot audit only reads a bounded local CSV; no approved durable raw-snapshot object-store workflow, scalable bulk ingestion, point-in-time feature dataset, stage-specific model, model-backed serving, online feature store, live routing/GPS integration, shadow deployment, dispatch integration or cloud deployment exists.
 8. No production calibration, customer compliance, conversion lift or Bengaluru-specific traffic validation exists.
 
-## Next milestone — Operational Data Foundation v1
+## Next milestone — Operator data onboarding and point-in-time feature foundation
 
-The next implementation gate is to obtain a representative, pseudonymised and access-controlled event export from one pilot operator, then:
+The snapshot-verification code path is implemented on the current feature branch, but the operator-data acceptance gate still requires a genuine export. Once one is made available through an approved channel:
 
-1. Map source event types to the versioned lifecycle contract and agree exact stage semantics.
-2. Run the read-only event audit and resolve structural, duplicate, chronology and support warnings.
-3. Verify source event time, ingestion time, schema provenance, late-arrival and idempotency rules.
-4. Establish privacy-safe immutable source snapshots outside Git.
-5. Implement deterministic, point-in-time stage-dataset construction with feature-availability lineage.
+1. Independently verify the data-owner, privacy, semantic and point-in-time approval references.
+2. Validate the immutable manifest and run `audit-intake-snapshot` against the exact local CSV; resolve checksum, row-count, column, mapping, chronology and lifecycle warnings.
+3. Record only the aggregate audit report in Atlas after the manifest is registered; retain the raw snapshot in the operator-approved storage system, outside Git and MongoDB.
+4. Agree event semantics, late-arrival, duplicate, reassignment, cancellation and batching policies with the operator.
+5. Build deterministic, point-in-time stage datasets with source snapshot and feature-logic lineage.
 6. Add leakage, temporal split, cancellation/censoring and reassignment regression checks.
-7. Publish data-quality, stage-support and readiness evidence before any stage-model training.
+7. Publish data-quality, stage-support and readiness evidence before stage-model training.
 
-**Exit criterion:** an operator-approved, reproducible dataset snapshot supports the agreed stage targets and prediction-time features with no unresolved critical leakage or lifecycle-semantic issues.
+**Exit criterion:** an operator-approved, reproducible dataset snapshot supports the agreed stage targets and prediction-time features with no unresolved critical leakage or lifecycle-semantic issues. The snapshot-audit result alone is not the exit criterion.
 
 ## Subsequent roadmap
 
