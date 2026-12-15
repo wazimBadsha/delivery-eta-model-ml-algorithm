@@ -56,7 +56,9 @@ class PhaseOneTests(unittest.TestCase):
         orders[0]["features"]["future_signal"] = 999
         orders[0]["feature_available_at"]["future_signal"] = (BASE + timedelta(minutes=10)).isoformat()
         datasets = build_stage_datasets(orders, events)
-        self.assertEqual(datasets["O2A"][0]["target_minutes"], 2.0)\n        self.assertEqual(datasets["FM"][0]["target_minutes"], 11.0)\n        self.assertNotIn("future_signal", datasets["O2A"][0]["features"])
+        self.assertEqual(datasets["O2A"][0]["target_minutes"], 2.0)
+        self.assertEqual(datasets["FM"][0]["target_minutes"], 11.0)
+        self.assertNotIn("future_signal", datasets["O2A"][0]["features"])
         self.assertIn("future_signal", datasets["LM"][0]["features"])
         split = temporal_split(datasets["O2A"], (BASE + timedelta(hours=45)).isoformat(), (BASE + timedelta(hours=75)).isoformat())
         self.assertTrue(split["train"] and split["validation"] and split["test"])
