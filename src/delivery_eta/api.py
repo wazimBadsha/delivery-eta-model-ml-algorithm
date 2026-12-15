@@ -1,43 +1,47 @@
-"""Read-only showcase API for stage-aware ETA scenarios and event audits."""
+"""FastAPI showcase, operator event audit and authenticated event ingestion."""
 from __future__ import annotations
 
+import hmac
 import json
+import os
+from contextlib import asynccontextmanager
 from importlib.resources import files
 from typing import Annotated, Literal, Union
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field, confloat, field_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    confloat,
+)
 
 from .event_audit import EventAuditInputError, audit_operational_event_csv
+from .mongodb_store import (
+    EventMappingNotApprovedError,
+    MongoSettings,
+    MongoStoreError,
+    SourceNotRegisteredError,
+    create_mongo_event_store,
+)
 from .showcase import picked_up_preview, post_assignment_preview, pre_checkout_preview
 
 Minutes = confloat(ge=0, le=360, allow_inf_nan=False)
 MAX_EVENT_UPLOAD_BYTES = 5 * 1024 * 1024
+MAX_INGESTION_BATCH_EVENTS = 500
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
+IdentifierText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=256)
+]
 
 
 class _RequestBase(BaseModel):
     """Shared request validation and strict unknown-field handling."""
 
-    @field_validator(
-        "order_to_assignment_minutes",
-        "first_mile_minutes",
-        "prep_time_minutes",
-        "last_mile_minutes",
-        "first_mile_remaining_minutes",
-        "prep_remaining_minutes",
-        "last_mile_remaining_minutes",
-        mode="before",
-        check_fields=False,
-    )
-    @classmethod
-    def reject_boolean_durations(cls, value: object) -> object:
-        if isinstance(value, bool):
-            raise ValueError("boolean values are not valid durations")
-        return value
-
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class PreCheckoutRequest(_RequestBase):
@@ -79,17 +83,68 @@ class EtaPreviewResponse(BaseModel):
     interpretation: str
 
 
+class LifecycleEventRequest(_RequestBase):
+    """Minimal event envelope; direct identifiers and unreviewed payloads are not accepted."""
+
+    event_id: IdentifierText
+    order_id: IdentifierText
+    event_type: ShortText
+    event_time: AwareDatetime
+    ingested_at: AwareDatetime
+
+
+class LifecycleEventBatchRequest(_RequestBase):
+    source_system: ShortText
+    schema_version: ShortText
+    events: list[LifecycleEventRequest] = Field(
+        min_length=1, max_length=MAX_INGESTION_BATCH_EVENTS
+    )
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    """Create one reusable MongoClient per API process and close it on shutdown."""
+    application.state.mongo_client = None
+    application.state.event_store = None
+    application.state.database_status = "disabled"
+    application.state.ingestion_token = None
+
+    settings = MongoSettings.from_env()
+    if settings is None:
+        yield
+        return
+
+    client, event_store = create_mongo_event_store(settings)
+    application.state.mongo_client = client
+    application.state.event_store = event_store
+    application.state.database_status = "connected"
+    application.state.ingestion_token = os.getenv("DELIVERY_ETA_INGESTION_TOKEN")
+
+    try:
+        yield
+    finally:
+        client.close()
+        application.state.mongo_client = None
+        application.state.event_store = None
+        application.state.database_status = "disconnected"
+
+
 app = FastAPI(
     title="Delivery ETA Showcase API",
     description=(
-        "A transparent stage-composition demo and read-only operational event audit. "
-        "The API does not load a trained model or connect to live order, courier, restaurant, "
-        "GPS, dispatch, or routing systems."
+        "A transparent stage-composition demo, read-only operational event audit and "
+        "optional authenticated event-ingestion endpoint. The API does not load a trained "
+        "model or connect to live order, courier, restaurant, GPS, dispatch or routing systems."
     ),
-    version="0.3.0",
+    version="0.4.0",
     docs_url="/api/docs",
     redoc_url=None,
+    lifespan=lifespan,
 )
+app.state.mongo_client = None
+app.state.event_store = None
+app.state.database_status = "disabled"
+app.state.ingestion_token = None
 
 
 def _benchmark_summary() -> dict:
@@ -118,6 +173,11 @@ def health() -> dict[str, str | bool]:
         "service": "delivery-eta-showcase",
         "model_status": "not_connected",
         "live_data_connected": False,
+        "database_status": getattr(app.state, "database_status", "disabled"),
+        "event_ingestion_enabled": bool(
+            getattr(app.state, "event_store", None)
+            and getattr(app.state, "ingestion_token", None)
+        ),
     }
 
 
@@ -154,6 +214,61 @@ def preview_eta(payload: EtaPreviewRequest) -> dict:
         "estimate_type": "illustrative_scenario",
         "customer_promise_eligible": False,
     }
+
+
+@app.post("/api/v1/events/ingest")
+def ingest_event_batch(
+    payload: LifecycleEventBatchRequest,
+    request: Request,
+    ingestion_token: Annotated[
+        str | None, Header(alias="X-Delivery-ETA-Ingestion-Token")
+    ] = None,
+) -> dict:
+    """Ingest an approved source-mapped batch; response contains aggregate counts only."""
+    event_store = getattr(request.app.state, "event_store", None)
+    expected_token = getattr(request.app.state, "ingestion_token", None)
+    if event_store is None or not expected_token:
+        raise HTTPException(
+            status_code=503,
+            detail="Event ingestion is not configured for this environment.",
+        )
+    if not ingestion_token or not hmac.compare_digest(ingestion_token, expected_token):
+        raise HTTPException(status_code=401, detail="Invalid ingestion credentials.")
+
+    try:
+        result = event_store.ingest_batch(
+            source_system=payload.source_system,
+            schema_version=payload.schema_version,
+            events=[event.model_dump() for event in payload.events],
+        )
+    except SourceNotRegisteredError:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "source_not_registered",
+                "message": "Register the source system and schema version before ingestion.",
+            },
+        ) from None
+    except EventMappingNotApprovedError:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "event_mapping_not_approved",
+                "message": "All source event types require approved canonical mappings.",
+            },
+        ) from None
+    except MongoStoreError:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "persistence_unavailable",
+                "message": "The event batch could not be persisted.",
+            },
+        ) from None
+
+    if result["conflict_count"]:
+        raise HTTPException(status_code=409, detail=result)
+    return result
 
 
 @app.post("/api/v1/events/audit")
