@@ -133,11 +133,11 @@ def sample_event() -> dict[str, Any]:
 
 def sample_snapshot_audit_report() -> dict[str, Any]:
     header = (
-        "order_id,event_id,event_type,event_time,ingested_at,source_system,schema_version\\n"
+        "order_id,event_id,event_type,event_time,ingested_at,source_system,schema_version\n"
     )
     rows = "".join(
         f"pseudo-order-{index},source-event-{index},order_created,"
-        "2026-10-04T04:30:00+00:00,2026-10-04T04:30:02+00:00,oms,v3\\n"
+        "2026-10-04T04:30:00+00:00,2026-10-04T04:30:02+00:00,oms,v3\n"
         for index in range(1250)
     )
     event_audit = audit_operational_event_csv((header + rows).encode("utf-8"))
