@@ -10,9 +10,9 @@ import hashlib
 import io
 import json
 from collections import Counter
+from datetime import timezone
 from pathlib import Path
 from typing import Any, Mapping
-from datetime import timezone
 
 from .event_audit import MAX_EVENT_ROWS, REQUIRED_COLUMNS, audit_operational_event_csv
 from .intake_manifest import validate_operator_intake_manifest
@@ -62,6 +62,7 @@ def _base_report(manifest: Mapping[str, Any]) -> dict[str, Any]:
             "expected_row_count": export.get("row_count"),
             "actual_row_count": None,
             "row_count_matches": False,
+            "row_count_complete": False,
             "byte_count": None,
             "content_status": "not_verified",
         },
@@ -126,8 +127,10 @@ def _finish(
         report["overall_status"] = "rejected"
     elif event_audit["quality_status"] == "pass":
         report["overall_status"] = "verified"
-    else:
+    elif event_audit["quality_status"] == "warnings":
         report["overall_status"] = "verified_with_warnings"
+    else:
+        report["overall_status"] = "rejected"
     return report
 
 
