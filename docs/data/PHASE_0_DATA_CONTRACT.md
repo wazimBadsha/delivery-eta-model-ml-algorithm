@@ -2,6 +2,26 @@
 
 This document defines a first-pass validation contract. It does not claim that the repository currently has access to production delivery events. The operator must approve the semantics and source mappings before training labels are generated.
 
+## 0. Operator export intake manifest
+
+Before an operator snapshot is considered for audit or dataset construction, provide a UTF-8 JSON manifest and validate it with:
+
+```bash
+delivery-eta validate-intake-manifest /secure/path/operator-export-manifest.json
+```
+
+The provisional manifest contract is intentionally narrow:
+
+- `manifest_version`: currently `1.0`.
+- `export`: opaque operator/export/snapshot references, SHA-256 checksum, positive row count, timezone-aware source window and export timestamp, IANA source timezone, pseudonymisation declaration and explicit no-direct-identifiers attestation.
+- `source_systems`: unique source-system names, schema versions, source column names for event identity/type/time/ingestion time, and references to idempotency and late-arrival policies.
+- `event_mappings`: source-system/source-event to canonical event mapping, semantic definition, approving role, timezone-aware approval timestamp and opaque approval reference.
+- `approvals`: opaque references for data-owner, privacy, semantic and point-in-time reviews.
+
+The manifest must contain no direct customer/courier identifiers, contact details, addresses, raw event payloads, credentials or personally identifying approver names. Approval references must be opaque ticket/document identifiers, not copies of approval content.
+
+The command validates only the manifest's structure and internal consistency. A `structurally_valid` result is **not** permission to upload/process the snapshot, proof that the declared privacy controls were independently verified, operator semantic sign-off, representativeness, point-in-time correctness, or training readiness. The operator must separately provide approvals and the data owner must verify the referenced immutable snapshot and checksum in its controlled storage environment. The validator never reads or uploads the data snapshot and emits error codes/counts rather than supplied values.
+
 ## 1. Source event envelope
 
 Every ingested lifecycle event should expose these logical fields:
