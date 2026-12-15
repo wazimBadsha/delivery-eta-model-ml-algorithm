@@ -79,7 +79,7 @@ class TrainingPipelineTests(unittest.TestCase):
             )
             self.assertEqual(report["lifecycle_coverage"]["cancelled_orders_excluded"], 1)
             self.assertEqual(report["lifecycle_coverage"]["non_terminal_orders_at_snapshot"], 1)
-            self.assertIn("selection bias", report["lifecycle_coverage"]["selection_bias_warning"])
+            self.assertIn("cancellation and censoring bias", report["lifecycle_coverage"]["selection_bias_warning"])
 
     def test_operator_data_requires_acknowledgement_and_approval_references(self):
         orders, events = fixture()

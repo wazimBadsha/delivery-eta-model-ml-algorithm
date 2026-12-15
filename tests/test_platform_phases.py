@@ -174,18 +174,37 @@ class PhaseFourTests(unittest.TestCase):
 class PhaseFiveTests(unittest.TestCase):
     def test_registry_version_immutability_promotion_and_rollback(self):
         with tempfile.TemporaryDirectory() as folder:
-            root=Path(folder); a=root/"a.json"; b=root/"b.json"
-            a.write_text('{"v":1}'); b.write_text('{"v":2}')
-            registry=FileModelRegistry(root/"registry.json")
-            registry.register("v1",a,"a"*64,{"mae":5.0})
-            registry.register("v1",a,"a"*64,{"mae":5.0})
+            root = Path(folder)
+            a, b, synthetic = root / "a.json", root / "b.json", root / "synthetic.json"
+            a.write_text('{"v":1}')
+            b.write_text('{"v":2}')
+            synthetic.write_text('{"synthetic":true}')
+            registry = FileModelRegistry(root / "registry.json")
+            release_gate = {
+                "mae": 5.0,
+                "data_classification": "operator_approved",
+                "promotion_eligible": True,
+                "snapshot_verified": True,
+                "calibration_verified": True,
+                "operational_signoff": True,
+                "approval_reference_count": 4,
+            }
+            registry.register("synthetic", synthetic, "c" * 64, {
+                "data_classification": "synthetic_contract_only",
+                "promotion_eligible": False,
+            })
+            with self.assertRaisesRegex(RegistryError, "release gate"):
+                registry.promote("synthetic")
+            registry.register("v1", a, "a" * 64, release_gate)
+            registry.register("v1", a, "a" * 64, release_gate)
             registry.promote("v1")
-            registry.register("v2",b,"b"*64,{"mae":4.0}); registry.promote("v2")
-            self.assertEqual(registry.current_production()["version"],"v2")
+            registry.register("v2", b, "b" * 64, {**release_gate, "mae": 4.0})
+            registry.promote("v2")
+            self.assertEqual(registry.current_production()["version"], "v2")
             registry.rollback()
-            self.assertEqual(registry.current_production()["version"],"v1")
+            self.assertEqual(registry.current_production()["version"], "v1")
             with self.assertRaises(RegistryError):
-                registry.register("v1",b,"a"*64,{**release_gate,"mae":5.0})
+                registry.register("v1", b, "a" * 64, {**release_gate, "mae": 5.0})
 
     def test_drift_health_retraining_and_resilience(self):
         reference=[float(i) for i in range(100)]; current=[float(i+15) for i in range(100)]
