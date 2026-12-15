@@ -1,65 +1,71 @@
 # Phase 0 — Data Contract and Audit Rules
 
-This document defines the first-pass validation contract. It does not claim that the repository currently has access to production delivery events.
+This document defines a first-pass validation contract. It does not claim that the repository currently has access to production delivery events. The operator must approve the semantics and source mappings before training labels are generated.
 
 ## 1. Source event envelope
 
-Every ingested lifecycle event should expose the following logical fields. The exact transport representation is implementation-specific and must be agreed with each producer.
+Every ingested lifecycle event should expose these logical fields:
 
 | Field | Requirement | Meaning |
 |---|---|---|
 | `event_id` | Required | Stable unique event identity for deduplication/idempotency |
 | `event_type` | Required | Versioned lifecycle event name |
 | `schema_version` | Required | Payload contract version |
-| `occurred_at` | Required | Source event time with explicit timezone |
+| `event_time` | Required | Source event time with explicit timezone |
 | `ingested_at` | Required | Platform ingestion time with explicit timezone |
-| `order_id` | Required for order-scoped events | Stable order identifier |
+| `order_id` | Required for order-scoped events | Stable pseudonymous order identity |
 | `restaurant_id` | Conditional | Restaurant identity where applicable |
 | `courier_id` | Conditional | Courier identity where applicable |
 | `zone_id` | Conditional | Operational zone identity |
-| `source` | Required | Producer/system identity |
-| `payload` | Required | Event-specific validated payload |
+| `source_system` | Required | Producer/system identity |
+| `payload` | Conditional | Validated event-specific fields, stored only in approved controlled systems |
 
 Do not assume ingestion time equals event time. Preserve both to identify late-arriving records and reconstruct what was knowable at prediction time.
 
 ## 2. Lifecycle milestones
 
-The following names are provisional semantic milestones. Product and operations owners must approve the exact timestamp semantics before training labels are generated.
+The current CSV audit vocabulary is intentionally limited to:
 
-- `order_placed`
-- `restaurant_confirmed`
+- `order_created`
+- `restaurant_accepted`
 - `courier_assigned`
 - `courier_reassigned`
-- `courier_arrived_at_restaurant`
+- `courier_arrived_restaurant`
 - `food_ready`
 - `order_picked_up`
-- `courier_arrived_at_customer`
-- `order_delivered`
-- `order_cancelled`
-- `delivery_failed`
-- `courier_location_observed`
+- `delivered`
+- `cancelled`
+
+A production integration will likely need additional distinctions (such as customer handover, customer-unavailable, delivery-failed, courier-arrived-customer and GPS observations). Extend the contract only after agreeing source semantics.
 
 The distinction between food-ready, pickup-ready and physical courier handover must be retained if the source systems expose them separately.
 
-## 3. Target construction
+## 3. Target construction candidates
 
-All durations must use one time unit and a documented pair of event timestamps.
+All durations use minutes and a documented pair of event timestamps.
 
 | Target | Candidate interval | Notes |
 |---|---|---|
-| O2A | order placed → courier assigned | Reassignment requires explicit policy |
+| O2A | order created → courier assigned | Reassignment policy must be agreed |
 | FM | courier assigned → courier arrived at restaurant | Courier-specific; unavailable pre-checkout |
-| Prep | agreed preparation start → food ready | Confirm the start event with restaurant operations |
-| WT | `max(0, Prep - (O2A + FM))` | Residual wait under the parallel-stage formulation |
-| LM | order picked up → customer handover/delivery | Batched route requires route-aware semantics |
+| Prep elapsed | order created → food ready | Proxy elapsed time, not necessarily kitchen prep duration |
+| Kitchen prep | restaurant accepted → food ready | Only valid if acceptance is the agreed preparation start |
+| WT | max(0, max(courier arrival, food ready) → pickup) | Residual courier wait; validate with business owner |
+| LM | order picked up → delivered/handover | Batched-route and handover semantics must be agreed |
 
-The total promise is `max(O2A + FM, Prep) + LM`, equivalently `O2A + FM + WT + LM` when WT is computed as above. Do not add Prep separately to the additive form.
+The total promise composition remains:
+
+`ETA = max(O2A + FM, Prep elapsed) + LM`
+
+The equivalent additive form is `O2A + FM + WT + LM` only when WT is computed as the residual wait under the agreed event semantics. Do not add Prep separately on top of O2A + FM + WT.
+
+**Critical distinction:** order-created → food-ready is not automatically the kitchen preparation duration. The audit can report elapsed intervals, but cannot certify business meaning.
 
 ## 4. Prediction audit record
 
-For each displayed or shadow prediction, retain a privacy-safe audit record with:
+For every displayed or shadow prediction, retain a privacy-safe audit record with:
 
-- `prediction_id`, `order_id` or approved pseudonymous reference, `prediction_surface`;
+- `prediction_id`, approved pseudonymous order reference and prediction surface;
 - prediction timestamp and order state;
 - model version, feature schema/version and immutable feature snapshot reference;
 - predicted stage durations and final ETA;
@@ -70,17 +76,21 @@ For each displayed or shadow prediction, retain a privacy-safe audit record with
 
 Do not log raw customer addresses or full GPS trajectories in the prediction audit record.
 
-## 5. Point-in-time correctness rules
+## 5. Point-in-time correctness
 
 1. A pre-checkout example cannot include the eventual assigned courier, actual GPS path or pickup status.
 2. A post-order prediction can use only GPS observations ingested/available by that prediction time.
 3. Reassignment invalidates courier-specific features from the previous courier.
 4. Rolling restaurant stress and zone supply features must be computed from events available at the prediction time.
-5. Source event time and ingestion time must both be retained; late event policy must be explicit.
-6. Training rows must be reproducible from a versioned source snapshot and feature logic version.
+5. Source event time and ingestion time must both be retained; late-event and clock-skew policies must be explicit.
+6. Training rows must be reproducible from a versioned source snapshot and feature-logic version.
+7. Missing, duplicate, repeated and out-of-order lifecycle events must be surfaced, not silently coerced into labels.
+8. Delivered, cancelled and censored orders must be treated explicitly; never silently discard them without recording selection policy.
 
 ## 6. Audit output and limitations
 
-`delivery-eta profile` reports row/column counts, missingness, numeric summaries, optional duplicate counts, timestamp validity and target validity. It deliberately avoids printing raw row values. A passing CSV profile is not proof of point-in-time correctness; feature lineage and source event availability must still be established.
+`delivery-eta profile` reports aggregate data quality without exposing raw row values. The event CSV audit enforces a narrow schema, explicit timezone offsets, bounded row/byte limits and aggregate-only diagnostics. It reports duplicate IDs, cross-order collisions, timestamp lag, lifecycle completeness, chronology and stage support.
 
-The exact duplicate checker is O(n) in the number of rows in memory. For very large files, run `--skip-duplicate-check` or move duplicate checks into a scalable data processing engine.
+A `pass` means the selected structural/lifecycle checks found no warnings under this provisional contract. It does not prove representativeness, point-in-time feature correctness, business-semantic approval or training readiness. Training readiness always remains gated on operator sign-off and supported cohorts.
+
+The exact duplicate checker is O(n) in memory. For larger files, use an approved scalable ingestion process with idempotent storage and bounded resource use.
