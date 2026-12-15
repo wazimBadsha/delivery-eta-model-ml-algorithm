@@ -161,6 +161,13 @@ class MongoEventStore:
         return self._database[name]
 
     @staticmethod
+    def _find_one(collection: Any, query: dict[str, Any], failure_message: str) -> Any:
+        try:
+            return collection.find_one(query)
+        except Exception:
+            raise MongoStoreError(failure_message) from None
+
+    @staticmethod
     def _insert_immutable(collection: Any, document: dict[str, Any]) -> bool:
         """Insert once by deterministic _id; reject attempts to mutate registered metadata."""
         try:
@@ -172,9 +179,14 @@ class MongoEventStore:
         except Exception as exc:
             # A concurrent upsert can win the same deterministic _id race.
             if getattr(exc, "code", None) != 11000:
-                raise
+                raise MongoStoreError("MongoDB metadata registration failed.") from None
+            result = None
 
-        existing = collection.find_one({"_id": document["_id"]})
+        existing = MongoEventStore._find_one(
+            collection,
+            {"_id": document["_id"]},
+            "MongoDB metadata verification failed.",
+        )
         if existing is None:
             raise MongoStoreError("MongoDB did not return the registered metadata record.")
 
@@ -188,7 +200,7 @@ class MongoEventStore:
                 "Existing source metadata or event mapping conflicts with this manifest. "
                 "Use a new schema version for an approved semantic change."
             )
-        return getattr(result, "upserted_id", None) is not None if "result" in locals() else False
+        return getattr(result, "upserted_id", None) is not None
 
     def register_intake_manifest(self, manifest: Any) -> dict[str, int]:
         """Register validated source/mapping/snapshot metadata, never raw event rows."""
@@ -202,6 +214,15 @@ class MongoEventStore:
         now = datetime.now(timezone.utc)
         source_ids: dict[str, str] = {}
         source_schema_versions: dict[str, str] = {}
+        for source in manifest["source_systems"]:
+            source_name = source["source_system"].strip()
+            source_key = source_name.casefold()
+            if source_key in source_schema_versions:
+                raise ManifestRegistrationError(
+                    "Manifest contains source-system names that collide after normalization."
+                )
+            source_ids[source_key] = _source_system_id(source_name)
+            source_schema_versions[source_key] = source["schema_version"]
         counts = {
             "source_systems_created": 0,
             "source_systems_already_registered": 0,
@@ -217,13 +238,7 @@ class MongoEventStore:
         for source in manifest["source_systems"]:
             source_name = source["source_system"].strip()
             source_key = source_name.casefold()
-            if source_key in source_schema_versions:
-                raise ManifestRegistrationError(
-                    "Manifest contains source-system names that collide after normalization."
-                )
-            source_id = _source_system_id(source_name)
-            source_ids[source_key] = source_id
-            source_schema_versions[source_key] = source["schema_version"]
+            source_id = source_ids[source_key]
             source_document = {
                 "_id": _source_registration_id(source_id, source["schema_version"]),
                 "source_system_id": source_id,
@@ -265,7 +280,6 @@ class MongoEventStore:
                     mapping["approved_at"], "event_mapping.approved_at"
                 ),
                 "approval_reference": mapping["approval_reference"],
-                "manifest_export_reference": export_reference,
                 "status": "approved",
                 "registered_at": now,
             }
@@ -322,8 +336,10 @@ class MongoEventStore:
         """Persist a bounded event batch with deterministic, immutable event identity."""
         source_name = source_system.strip()
         source_id = _source_system_id(source_name)
-        source_record = self._collection("source_systems").find_one(
-            {"_id": _source_registration_id(source_id, schema_version)}
+        source_record = self._find_one(
+            self._collection("source_systems"),
+            {"_id": _source_registration_id(source_id, schema_version)},
+            "MongoDB source registry lookup failed.",
         )
         if source_record is None or source_record.get("status") != "active":
             raise SourceNotRegisteredError(
@@ -334,12 +350,14 @@ class MongoEventStore:
         for event in events:
             source_event_type = str(event["event_type"])
             if source_event_type not in mappings:
-                mapping = self._collection("event_mappings").find_one(
+                mapping = self._find_one(
+                    self._collection("event_mappings"),
                     {
                         "_id": _mapping_id(
                             source_id, schema_version, source_event_type
                         )
-                    }
+                    },
+                    "MongoDB event mapping lookup failed.",
                 )
                 if mapping is None or mapping.get("status") != "approved":
                     raise EventMappingNotApprovedError(
@@ -362,7 +380,10 @@ class MongoEventStore:
             "conflict_count": 0,
             "started_at": started_at,
         }
-        self._collection("ingestion_runs").insert_one(run_document)
+        try:
+            self._collection("ingestion_runs").insert_one(run_document)
+        except Exception:
+            raise MongoStoreError("Could not create the ingestion-run record.") from None
 
         inserted_count = 0
         duplicate_count = 0
@@ -416,11 +437,19 @@ class MongoEventStore:
                         {"$setOnInsert": event_document},
                         upsert=True,
                     )
-                    existing = event_collection.find_one({"_id": identity})
+                    existing = self._find_one(
+                        event_collection,
+                        {"_id": identity},
+                        "MongoDB event verification failed.",
+                    )
                 except Exception as exc:
                     if getattr(exc, "code", None) != 11000:
                         raise
-                    existing = event_collection.find_one({"_id": identity})
+                    existing = self._find_one(
+                        event_collection,
+                        {"_id": identity},
+                        "MongoDB duplicate-event verification failed.",
+                    )
                     if existing is None:
                         raise
                     write_result = None
