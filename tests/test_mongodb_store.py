@@ -155,9 +155,9 @@ def sample_snapshot_audit_report() -> dict[str, Any]:
         },
         "event_audit": audit_operational_event_csv(
             (
-                "order_id,event_id,event_type,event_time,ingested_at,source_system,schema_version\\n"
+                "order_id,event_id,event_type,event_time,ingested_at,source_system,schema_version\n"
                 "pseudo-order-001,source-event-001,order_created,"
-                "2026-10-04T04:30:00+00:00,2026-10-04T04:30:02+00:00,oms,v3\\n"
+                "2026-10-04T04:30:00+00:00,2026-10-04T04:30:02+00:00,oms,v3\n"
             ).encode("utf-8")
         ),
         "overall_status": "verified",
