@@ -13,6 +13,7 @@ from delivery_eta.mongodb_store import (
     MongoSettings,
     RegistryConflictError,
     SourceNotRegisteredError,
+    _stable_id,
 )
 
 
@@ -27,8 +28,10 @@ class FakeCollection:
         self.documents: dict[str, dict[str, Any]] = {}
 
     def find_one(self, query: dict[str, Any]) -> dict[str, Any] | None:
-        document = self.documents.get(query.get("_id"))
-        return copy.deepcopy(document) if document is not None else None
+        for document in self.documents.values():
+            if all(document.get(key) == value for key, value in query.items()):
+                return copy.deepcopy(document)
+        return None
 
     def update_one(
         self,
@@ -125,6 +128,12 @@ def sample_event() -> dict[str, Any]:
 
 
 class MongoSettingsTests(unittest.TestCase):
+    def test_deterministic_ids_are_unambiguous_for_null_containing_parts(self) -> None:
+        self.assertNotEqual(
+            _stable_id("a\x00b", "c"),
+            _stable_id("a", "b\x00c"),
+        )
+
     def test_missing_uri_disables_optional_database_integration(self) -> None:
         self.assertIsNone(MongoSettings.from_env({}))
 
