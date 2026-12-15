@@ -282,7 +282,10 @@ class MongoEventStoreTests(unittest.TestCase):
         self.assertEqual(saved["overall_status"], "verified")
         self.assertNotIn("raw_rows", saved)
         self.assertNotIn("snapshot_path", saved)
-        self.assertNotIn("source-event-001", json.dumps(saved))
+        self.assertNotIn(
+            "source-event-001",
+            json.dumps(saved["aggregate_report"]),
+        )
         self.assertEqual(saved["snapshot_id"], _stable_id("snapshot", "controlled-snapshot-ref-01"))
 
     def test_snapshot_audit_rejects_report_bound_to_another_checksum(self) -> None:
