@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import copy
+import json
 import unittest
 from datetime import datetime, timezone
 from typing import Any
 
+from delivery_eta.event_audit import audit_operational_event_csv
 from delivery_eta.mongodb_store import (
     EventMappingNotApprovedError,
     MongoConfigurationError,
@@ -14,6 +16,7 @@ from delivery_eta.mongodb_store import (
     RegistryConflictError,
     SourceNotRegisteredError,
     _stable_id,
+    SnapshotAuditRegistrationError,
 )
 
 
@@ -127,6 +130,51 @@ def sample_event() -> dict[str, Any]:
     }
 
 
+
+def sample_snapshot_audit_report() -> dict[str, Any]:
+    header = (
+        "order_id,event_id,event_type,event_time,ingested_at,source_system,schema_version\n"
+    )
+    rows = "".join(
+        f"pseudo-order-{index},source-event-{index},order_created,"
+        "2026-10-04T04:30:00+00:00,2026-10-04T04:30:02+00:00,oms,v3\n"
+        for index in range(1250)
+    )
+    event_audit = audit_operational_event_csv((header + rows).encode("utf-8"))
+    return {
+        "snapshot_audit_version": "1.0",
+        "snapshot_id": _stable_id("snapshot", "controlled-snapshot-ref-01"),
+        "snapshot": {
+            "expected_sha256": "a" * 64,
+            "actual_sha256": "a" * 64,
+            "checksum_matches": True,
+            "expected_row_count": 1250,
+            "actual_row_count": 1250,
+            "row_count_matches": True,
+            "row_count_complete": True,
+            "byte_count": 4096,
+            "content_status": "verified",
+        },
+        "source_contract": {
+            "status": "pass",
+            "declared_source_count": 1,
+            "mapped_rows": 1250,
+            "rejected_rows": 0,
+            "error_counts": {},
+        },
+        "event_audit": event_audit,
+        "overall_status": "verified",
+        "error_codes": [],
+        "training_readiness": "not_established_by_snapshot_audit",
+        "privacy": {
+            "raw_rows_persisted": False,
+            "identifiers_returned": False,
+            "local_path_returned": False,
+            "processing": "local_in_memory_aggregate_only",
+        },
+    }
+
+
 class MongoSettingsTests(unittest.TestCase):
     def test_deterministic_ids_are_unambiguous_for_null_containing_parts(self) -> None:
         self.assertNotEqual(
@@ -215,6 +263,58 @@ class MongoEventStoreTests(unittest.TestCase):
         changed["event_mappings"][0]["canonical_event_type"] = "delivered"
         with self.assertRaises(RegistryConflictError):
             self.store.register_intake_manifest(changed)
+
+
+    def test_snapshot_audit_report_is_immutable_and_idempotent(self) -> None:
+        report = sample_snapshot_audit_report()
+        first = self.store.record_snapshot_audit(self.manifest, report)
+        repeated = self.store.record_snapshot_audit(self.manifest, report)
+
+        self.assertTrue(first["created"])
+        self.assertFalse(first["already_recorded"])
+        self.assertFalse(repeated["created"])
+        self.assertTrue(repeated["already_recorded"])
+        self.assertEqual(first["audit_id"], repeated["audit_id"])
+        self.assertEqual(len(self.database["data_quality_reports"].documents), 1)
+
+        saved = next(iter(self.database["data_quality_reports"].documents.values()))
+        self.assertEqual(saved["audit_type"], "operator_snapshot_audit")
+        self.assertEqual(saved["overall_status"], "verified")
+        self.assertNotIn("raw_rows", saved)
+        self.assertNotIn("snapshot_path", saved)
+        self.assertNotIn(
+            "source-event-001",
+            json.dumps(saved["aggregate_report"]),
+        )
+        self.assertEqual(saved["snapshot_id"], _stable_id("snapshot", "controlled-snapshot-ref-01"))
+
+    def test_snapshot_audit_rejects_report_bound_to_another_checksum(self) -> None:
+        report = sample_snapshot_audit_report()
+        report["snapshot"]["expected_sha256"] = "b" * 64
+        with self.assertRaises(SnapshotAuditRegistrationError):
+            self.store.record_snapshot_audit(self.manifest, report)
+        self.assertEqual(len(self.database["data_quality_reports"].documents), 0)
+
+    def test_snapshot_audit_rejects_unapproved_report_fields(self) -> None:
+        report = sample_snapshot_audit_report()
+        report["local_path"] = "/private/operator/export.csv"
+        with self.assertRaises(SnapshotAuditRegistrationError):
+            self.store.record_snapshot_audit(self.manifest, report)
+        self.assertEqual(len(self.database["data_quality_reports"].documents), 0)
+
+    def test_snapshot_audit_rejects_inconsistent_verified_evidence(self) -> None:
+        report = sample_snapshot_audit_report()
+        report["snapshot"]["actual_sha256"] = "b" * 64
+        with self.assertRaises(SnapshotAuditRegistrationError):
+            self.store.record_snapshot_audit(self.manifest, report)
+        self.assertEqual(len(self.database["data_quality_reports"].documents), 0)
+
+    def test_snapshot_audit_requires_previously_registered_snapshot(self) -> None:
+        store_without_registration = MongoEventStore(FakeDatabase())
+        with self.assertRaises(SnapshotAuditRegistrationError):
+            store_without_registration.record_snapshot_audit(
+                self.manifest, sample_snapshot_audit_report()
+            )
 
     def test_unregistered_source_is_rejected_before_run_creation(self) -> None:
         with self.assertRaises(SourceNotRegisteredError):

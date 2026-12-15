@@ -10,7 +10,7 @@ This snapshot supersedes the original "Initial repository state" as a descriptio
 | Public-data research | Pinned public dataset audit, temporal holdout, zone-hour baseline, total-time LightGBM and P75/P80 experiments, reports | Stage-wise operator-valid labels or production generalisation |
 | Showcase | UI, illustrative stage arithmetic, benchmark endpoint, read-only CSV audit, synthetic walkthrough | Model-backed inference, live events/GPS/routing |
 | Event audit | Versioned narrow CSV contract, timezone checks, duplicate/cross-order detection, lifecycle warnings, aggregate-only report, tests | Operator-approved semantics, real-data representativeness |
-| Phase 0 data foundation | Engineering scaffold, provisional contract and structural operator intake-manifest validator exist | Representative operator export, independently verified approvals/snapshot, event semantic sign-off, point-in-time feature lineage, immutable operator snapshot and leakage-verified stage datasets |
+| Phase 0 data foundation | Engineering scaffold, provisional contract, intake-manifest validator, MongoDB lifecycle ingestion and manifest-bound local snapshot audit with aggregate evidence persistence | Representative operator export, independently verified approvals, a real snapshot-audit result, event semantic sign-off, point-in-time feature lineage and leakage-verified stage datasets |
 | Phase 1 stage modelling | Retrospective total-time research baseline exists | O2A/FM/Prep/WT/LM training datasets and separate stage models |
 | Phase 2 real-time routing | Design only | Routing adapter, GPS/event ingestion, state machine, online features, shadow inference |
 | Phase 3 probabilistic production | P75/P80 research experiment only | Production calibration, segment support gates, promise policy and monitoring |
@@ -21,7 +21,7 @@ This snapshot supersedes the original "Initial repository state" as a descriptio
 
 - **Bootstrap/research milestone:** completed and evidenced.
 - **Business showcase MVP:** implemented and present on `main`; illustrative only.
-- **Phase 0 overall:** **in progress / blocked at operator-data gate**. It is incorrect to mark Phase 0 fully complete merely because repository bootstrap and public-data benchmarking are complete.
+- **Phase 0 overall:** **in progress / blocked at operator-data gate**. The repository now contains a bounded, manifest-bound snapshot verifier and optional aggregate-only audit evidence persistence, but no genuine operator snapshot has been supplied or audited. It is incorrect to mark Phase 0 fully complete merely because repository bootstrap, MongoDB integration and public-data benchmarking are implemented.
 - **Phase 1:** **not started for the intended stage-wise operator-data models**. The total-time LightGBM experiment is a research prototype, not completion of stage-wise ETA modelling.
 - **Phases 2–5:** design/planned; no production implementation evidenced on `main`.
 

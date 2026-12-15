@@ -45,6 +45,25 @@ delivery-eta register-intake-manifest /secure/path/operator-export-manifest.json
 
 This command writes source-system/schema metadata, approved event mappings and snapshot metadata references to Atlas. It does not upload the raw snapshot or certify that the declared approvals and privacy controls are valid. The explicit flag is an operator acknowledgement, not an approval system. See [MongoDB Atlas configuration](operations/MONGODB_CONFIGURATION.md).
 
+
+## Verify an operator snapshot against its manifest
+
+After the operator has independently confirmed data-owner, privacy, semantic and point-in-time approvals, run the bounded local audit:
+
+```bash
+delivery-eta audit-intake-snapshot \
+  /secure/path/operator-export-manifest.json \
+  /secure/path/operator-export.csv \
+  --confirm-operator-approvals \
+  --output reports/generated/operator-snapshot-audit.json
+```
+
+The command reads the snapshot locally; it does not upload raw rows to MongoDB, GitHub or another service. It verifies the snapshot SHA-256 and non-empty CSV row count against the manifest, applies the manifest's source/schema-specific column mappings, rejects unapproved columns and unmapped source events, and passes the in-memory canonical event stream to the existing aggregate lifecycle audit. The local read is bounded to 16 MiB and 50,000 data rows. The report contains an opaque snapshot identity, checksum/row-count evidence, aggregate contract diagnostics and aggregate lifecycle metrics; it does not return source event IDs, order IDs or local paths.
+
+Exit codes: `0` means the snapshot content and source contract matched and the lifecycle audit passed; `1` means content and source mapping were verified but the lifecycle audit reported warnings; `2` means rejected or not verifiable. A passing audit is not data authorization, semantic sign-off, representative coverage or training readiness. The command-line acknowledgement records the operator's assertion; it does not verify approval references independently.
+
+To save only the aggregate report in Atlas, first register the manifest with `register-intake-manifest`, then add `--record-in-mongodb` to the snapshot-audit command. The persistence boundary checks the registered snapshot identity, checksum and row count and accepts only the versioned aggregate report shape. Repeated report content is idempotent. Raw snapshot rows, source identifiers and file paths are not persisted. MongoDB writes are excluded from public-data CI.
+
 ## Ingest lifecycle events
 
 The FastAPI app enables `POST /api/v1/events/ingest` only when `MONGODB_URI` and `DELIVERY_ETA_INGESTION_TOKEN` are configured. The endpoint requires the `X-Delivery-ETA-Ingestion-Token` header and accepts 1–500 minimal lifecycle events per request. It rejects unknown payload fields and source event types without an approved mapping for the exact source/schema version.

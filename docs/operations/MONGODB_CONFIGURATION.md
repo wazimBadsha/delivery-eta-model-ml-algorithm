@@ -19,14 +19,14 @@ The cluster connection was verified through the MongoDB Atlas connector. The app
 | `ingestion_runs` | Batch status and aggregate inserted/duplicate/conflict counts |
 | `operational_events` | Normalized lifecycle events, event time and ingestion time |
 | `dataset_snapshots` | Immutable operator snapshot metadata and provenance references |
-| `data_quality_reports` | Aggregate audit and readiness reports |
+| `data_quality_reports` | Aggregate ingestion/snapshot verification audit evidence |
 | `model_experiments` | Model experiment metadata and evaluation references |
 
 No raw operator/customer/courier data is stored by manifest registration. Event ingestion intentionally stores the minimal event envelope and no arbitrary source payload.
 
 ## Index and idempotency contract
 
-The initial Atlas bootstrap created ordinary secondary query indexes. They are not unique and are not the idempotency guarantee.
+The Atlas bootstrap created ordinary secondary query indexes. A later snapshot-audit lookup index, `snapshot_id_1_created_at_-1`, was added to `data_quality_reports` for audit history queries. The live database currently has 22 indexes in total (7 built-in `_id_` indexes plus 15 secondary indexes). Secondary indexes are not the idempotency guarantee.
 
 The application uses MongoDB's built-in unique `_id` with a deterministic SHA-256 identity derived from the source-system identity and source event ID. This is the write-side idempotency constraint. A replay with the same identity and same content is counted as a duplicate. Reusing the same identity with different content is counted as a conflict; the existing record is not overwritten.
 
@@ -83,6 +83,26 @@ This command requires `MONGODB_URI`. It registers source-system/schema metadata,
 
 The explicit CLI flag is an operator acknowledgement, not an approval system. A structurally valid manifest and a successful registration are not proof of data authorization, privacy controls, semantic correctness, representativeness or point-in-time validity.
 
+## Manifest-bound operator snapshot audit
+
+After the manifest has been structurally validated and its data-owner, privacy, semantic and point-in-time approvals have been independently verified, run the local snapshot audit:
+
+```bash
+delivery-eta audit-intake-snapshot \
+  /secure/path/operator-export-manifest.json \
+  /secure/path/operator-export.csv \
+  --confirm-operator-approvals \
+  --output reports/generated/operator-snapshot-audit.json
+```
+
+The command reads the CSV locally and verifies the exact bytes against the manifest SHA-256 and row count. It enforces a 16 MiB file bound, 50,000-row bound, UTF-8 CSV, strict header allowlist, source/schema matching, approved source-event mappings and the declared event-time window. Source-specific column names are supported through the manifest. The normalized event stream is held in memory and passed to the existing aggregate lifecycle audit.
+
+A successful audit returns an opaque snapshot identity, checksum/row-count status, source contract summary and aggregate event-audit metrics. It does not return order IDs, source event IDs, local paths or row values. The raw snapshot is not uploaded to Atlas. Exit codes: `0` verified with passing lifecycle checks, `1` verified with lifecycle warnings, `2` rejected or incomplete.
+
+To persist only the aggregate report, first register the manifest with `register-intake-manifest`, then use `--record-in-mongodb`. The repository requires a matching registered snapshot identity/checksum/row count and validates the report's version, status consistency and aggregate-only field structure before inserting into `data_quality_reports`. The report ID is deterministic from the opaque snapshot identity and report digest; identical retries are idempotent. Each distinct report remains append-only. The `snapshot_id_1_created_at_-1` index supports ordered history lookups.
+
+This is evidence of content and structural checks only. It does not independently verify approval references, certify event semantics, prove representativeness, establish point-in-time feature lineage, or mark the snapshot training-ready. No operator snapshot has been supplied or audited yet; the Atlas application collections remain empty. Public-data CI does not connect to Atlas.
+
 ## Authenticated event ingestion API
 
 Once the source/schema and event mappings are registered, the API accepts:
@@ -127,8 +147,8 @@ GitHub Actions does not currently have the application secret configured. The av
 
 ## Current implementation boundary
 
-Implemented in the repository: environment-backed configuration, reusable client lifecycle, collection-scaffold validation, approved manifest metadata registration, authenticated bounded event ingestion, deterministic idempotency, immutable-content conflict detection, and unit/API contract tests.
+Implemented in the repository: environment-backed configuration, reusable client lifecycle, collection-scaffold validation, approved manifest metadata registration, authenticated bounded event ingestion, deterministic idempotency, immutable-content conflict detection, local manifest-bound snapshot verification, canonical event-audit reuse and idempotent aggregate audit evidence persistence. Unit/API/CLI/repository tests cover these boundaries.
 
-Not yet implemented: live Atlas application-user credentials in the deployed runtime, GitHub Actions secret wiring, source-system-specific access control, raw snapshot transfer/verification, scalable bulk ingest, transactional batch semantics, streaming/GPS feeds, point-in-time feature construction, stage models or model-backed ETA serving.
+Not yet implemented: live Atlas application-user credentials in the deployed runtime, GitHub Actions secret wiring, source-system-specific authentication, raw snapshot upload to an approved durable object store, scalable bulk ingestion beyond the bounded local audit, transactional batch semantics, streaming/GPS feeds, point-in-time feature construction, stage models or model-backed ETA serving. The snapshot audit can inspect a locally available CSV but does not fetch the source export or independently verify approval references.
 
 The Atlas cluster is Free tier. Review capacity, backup/restore, availability and cost before using it for a production pilot.

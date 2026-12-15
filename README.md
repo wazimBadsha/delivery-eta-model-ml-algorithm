@@ -21,6 +21,10 @@ Open http://127.0.0.1:8000. Use the Operational data readiness section to audit 
 
 See [Local Development](docs/DEVELOPMENT.md), [MongoDB Atlas configuration](docs/operations/MONGODB_CONFIGURATION.md), [Phase 0 data contract](docs/data/PHASE_0_DATA_CONTRACT.md) and [Project Status](docs/STATUS.md) for the setup, data boundary and outstanding gates.
 
+The operator onboarding path also includes a local, manifest-bound snapshot check:
+`delivery-eta audit-intake-snapshot <manifest.json> <snapshot.csv> --confirm-operator-approvals`.
+It verifies the snapshot checksum, row count and source/event mappings before running the aggregate lifecycle audit. Raw rows remain local; optional Atlas persistence stores only the aggregate report. See [Local Development](docs/DEVELOPMENT.md) for the full command and exit-code contract.
+
 ## Product surfaces
 
 1. **Pre-checkout ETA** — an estimate shown on listing/cart screens before a courier is assigned. It must not depend on unavailable courier-specific or live-order features.

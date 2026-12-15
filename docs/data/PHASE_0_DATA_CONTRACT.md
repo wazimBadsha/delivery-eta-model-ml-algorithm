@@ -22,6 +22,16 @@ The manifest must contain no direct customer/courier identifiers, contact detail
 
 The command validates only the manifest's structure and internal consistency. A `structurally_valid` result is **not** permission to upload/process the snapshot, proof that the declared privacy controls were independently verified, operator semantic sign-off, representativeness, point-in-time correctness, or training readiness. The operator must separately provide approvals and the data owner must verify the referenced immutable snapshot and checksum in its controlled storage environment. The validator never reads or uploads the data snapshot and emits error codes/counts rather than supplied values.
 
+### 0.1 Manifest-bound snapshot verification
+
+The separate `delivery-eta audit-intake-snapshot` command reads the operator's CSV snapshot from a local, access-controlled path. It does not change the manifest validator: the validator remains structural-only, while the snapshot audit independently verifies the exact file bytes against the manifest's SHA-256 and non-empty row count.
+
+The snapshot audit is bounded to 16 MiB and 50,000 data rows. It validates UTF-8 CSV headers against the union of source-specific event ID/type/event-time/ingestion-time fields declared in the manifest plus the reserved `order_id`, `source_system` and `schema_version` columns. Unapproved extra columns are rejected. Rows are reconciled to the exact declared source/schema version and an approved source-event-to-canonical-event mapping. Event identifiers are converted to source-scoped opaque hashes only for the in-memory canonical audit input. The existing aggregate event audit then checks timezone-aware timestamps, duplicate IDs, chronology, lifecycle completeness and stage support.
+
+The audit report contains an opaque snapshot identity, checksum and row-count verification, source-contract counts/error codes and aggregate lifecycle diagnostics. It does not return source event IDs, order IDs, local paths or raw row values. The optional `--record-in-mongodb` path stores only the versioned aggregate report in `data_quality_reports`, and only after the manifest metadata has already been registered in `dataset_snapshots`. Repeated identical reports are idempotent. Raw snapshot rows are never uploaded to MongoDB by this command.
+
+Exit codes are `0` for verified content/source mapping with a passing lifecycle audit, `1` for verified content/source mapping with lifecycle warnings, and `2` for rejected or incomplete verification. This is a content and structural audit, not independent verification of approval references, data authorization, business event semantics, representative coverage, point-in-time feature lineage or training readiness. Those gates remain explicit.
+
 ## 1. Source event envelope
 
 Every ingested lifecycle event should expose these logical fields:
