@@ -17,6 +17,7 @@ from pydantic import (
     Field,
     StringConstraints,
     confloat,
+    field_validator,
 )
 
 from .event_audit import EventAuditInputError, audit_operational_event_csv
@@ -43,6 +44,23 @@ class _RequestBase(BaseModel):
     """Shared request validation and strict unknown-field handling."""
 
     model_config = ConfigDict(extra="forbid")
+
+    @field_validator(
+        "order_to_assignment_minutes",
+        "first_mile_minutes",
+        "prep_time_minutes",
+        "last_mile_minutes",
+        "first_mile_remaining_minutes",
+        "prep_remaining_minutes",
+        "last_mile_remaining_minutes",
+        mode="before",
+        check_fields=False,
+    )
+    @classmethod
+    def reject_boolean_durations(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("boolean values are not valid durations")
+        return value
 
 
 class PreCheckoutRequest(_RequestBase):
