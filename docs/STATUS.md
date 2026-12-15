@@ -13,6 +13,15 @@
 - Sanitized reports, data profile, metrics, slice diagnostics, feature importance and checksum committed under `reports/public_dataset_benchmark/`.
 - A responsive showcase UI, illustrative stage calculator, read-only benchmark endpoint, read-only operational-event CSV audit, synthetic-only walkthrough, operator intake-manifest validator, and Docker packaging are implemented.
 
+
+## MongoDB Atlas bootstrap (infrastructure-only)
+
+A MongoDB Atlas cluster in the `delivery-eta-ml-project` project was connected and verified. The `delivery_eta` database now contains seven empty collections: `source_systems`, `event_mappings`, `ingestion_runs`, `operational_events`, `dataset_snapshots`, `data_quality_reports` and `model_experiments`. Fourteen secondary query indexes were created. The bootstrap inserted no operational data and did not modify the existing `sample_mflix` sample database.
+
+The cluster is currently on the Free tier in AWS Mumbai. The provisioned secondary indexes are non-unique; they do not establish idempotency or enforce source-event uniqueness. Those constraints must be implemented and tested as part of the application migration/repository layer. The current Atlas database users are Atlas administrators and must not be used as the application runtime identity.
+
+This does **not** mean MongoDB is integrated into the Python application. No MongoDB client, repository adapter, ingestion pipeline, data export process or model-serving integration exists yet. The GitHub Actions database secret is also not configured. See [MongoDB Atlas configuration](operations/MONGODB_CONFIGURATION.md).
+
 ## Public dataset benchmark (research-only)
 
 Dataset: `allenborochin/zomato_delivery_EDA`, file revision `f0dcc5c`, 38,964 source rows, SHA-256 `a76ed049cd698b189797b180ffce60dcdad7b45b99729cd171b5562ec585eb0c`.
