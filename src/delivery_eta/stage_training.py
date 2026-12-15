@@ -9,8 +9,8 @@ from typing import Any, Mapping, Sequence
 
 STAGES = ("O2A", "FM", "Prep", "WT", "LM")
 TARGET_EVENTS = {
-    "O2A": ("order_created", "courier_assigned"),
-    "FM": ("courier_assigned", "courier_arrived_restaurant"),
+    "O2A": ("order_created", "restaurant_accepted"),
+    "FM": ("restaurant_accepted", "courier_arrived_restaurant"),
     "Prep": ("restaurant_accepted", "food_ready"),
     "LM": ("order_picked_up", "delivered"),
 }
@@ -109,8 +109,8 @@ def build_stage_datasets(orders: Sequence[Mapping[str, Any]], events: Sequence[M
         picked = single("order_picked_up")
         delivered = single("delivered")
         created_event = single("order_created") or created
-        if assigned: pairs["O2A"] = (created_event, assigned, created_event)
-        if assigned and arrived: pairs["FM"] = (assigned, arrived, assigned)
+        if accepted: pairs["O2A"] = (created_event, accepted, created_event)
+        if accepted and arrived: pairs["FM"] = (accepted, arrived, accepted)
         if accepted and ready: pairs["Prep"] = (accepted, ready, accepted)
         if arrived and ready and picked:
             wait_start = max(arrived, ready)

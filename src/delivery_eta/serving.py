@@ -25,7 +25,7 @@ class EtaPredictionService:
         if set(stage_features) != set(STAGES):
             raise ValueError("stage_features must contain exactly O2A, FM, Prep, WT and LM.")
         stages = {stage: round(self.models[stage].predict(stage_features[stage]), 2) for stage in STAGES}
-        total = max(stages["O2A"] + stages["FM"], stages["Prep"]) + stages["WT"] + stages["LM"]
+        total = stages["O2A"] + max(stages["FM"], stages["Prep"]) + stages["WT"] + stages["LM"]
         return {"model_version": self.model_version, "snapshot_sha256": self.snapshot_sha256,
                 "stage_predictions_minutes": stages, "eta_minutes": round(total, 2),
                 "prediction_type": "model_point_estimate",

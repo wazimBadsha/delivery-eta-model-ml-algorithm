@@ -34,9 +34,9 @@ It verifies the snapshot checksum, row count and source/event mappings before ru
 
 Kitchen preparation and courier dispatch/travel to the restaurant can happen in parallel:
 
-**ETA = max(O2A + FM, Prep Time) + LM**
+**ETA = O2A + max(FM, Prep) + WT + LM**
 
-The equivalent additive form is O2A + FM + WT + LM, where WT = max(0, Prep Time - (O2A + FM)). Preparation must not be added independently on top of the parallel dispatch path.
+O2A is order creation to restaurant acceptance. FM is the elapsed first-mile leg from restaurant acceptance to courier arrival (including courier assignment delay and travel); Prep is restaurant acceptance to food readiness. FM and Prep run in parallel after acceptance. WT is the residual wait from the later of courier arrival and food readiness until pickup. LM is pickup to customer handover.
 
 ## Current model-research status
 

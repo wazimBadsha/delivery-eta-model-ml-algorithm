@@ -80,21 +80,17 @@ Accuracy alone is not the release criterion.
 
 The fundamental formulation is:
 
-**ETA = max(O2A + FM, Prep Time) + LM**
+**ETA = O2A + max(FM, Prep Time) + WT + LM**
 
 Where:
 
-- **O2A — Order to Assignment:** order placement to courier assignment.
-- **FM — First Mile:** assigned courier travel to the restaurant.
-- **Prep Time:** order placement/confirmation to food readiness, measured using the agreed event definition.
-- **WT — Wait Time:** residual courier wait after arrival, calculated as max(0, Prep Time - (O2A + FM)).
-- **LM — Last Mile:** restaurant departure to customer handover, including route and handover friction.
+- **O2A — Order to Accept:** order placement to restaurant acceptance.
+- **FM — First Mile:** restaurant acceptance to courier arrival at the restaurant, including courier assignment delay and travel.
+- **Prep Time:** restaurant acceptance to food readiness, using the operator-approved event definition.
+- **WT — Wait Time:** residual courier wait after both arrival and food readiness, calculated as max(0, pickup time - max(courier arrival, food ready)).
+- **LM — Last Mile:** pickup to customer handover, including route and handover friction.
 
-The equivalent additive form is:
-
-**ETA = O2A + FM + WT + LM**
-
-These formulations reconcile only when WT is the residual above. Do not add Prep Time as another independent leg on top of O2A + FM + WT. Doing so double-counts work that occurs in parallel.
+The dispatch/first-mile and preparation legs run in parallel after restaurant acceptance. Do not add Prep Time on top of FM as a sequential leg. Assignment remains a required lifecycle event and is retained as a feature/transition, while the FM label starts at acceptance so that assignment delay is not silently omitted from the customer ETA.
 
 The event definitions and timestamps must be finalized in Phase 0, especially whether restaurant-ready means preparation complete, pickup-ready or courier handover.
 

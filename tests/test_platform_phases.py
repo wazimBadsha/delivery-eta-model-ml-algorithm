@@ -56,7 +56,7 @@ class PhaseOneTests(unittest.TestCase):
         orders[0]["features"]["future_signal"] = 999
         orders[0]["feature_available_at"]["future_signal"] = (BASE + timedelta(minutes=10)).isoformat()
         datasets = build_stage_datasets(orders, events)
-        self.assertNotIn("future_signal", datasets["O2A"][0]["features"])
+        self.assertEqual(datasets["O2A"][0]["target_minutes"], 2.0)\n        self.assertEqual(datasets["FM"][0]["target_minutes"], 11.0)\n        self.assertNotIn("future_signal", datasets["O2A"][0]["features"])
         self.assertIn("future_signal", datasets["LM"][0]["features"])
         split = temporal_split(datasets["O2A"], (BASE + timedelta(hours=45)).isoformat(), (BASE + timedelta(hours=75)).isoformat())
         self.assertTrue(split["train"] and split["validation"] and split["test"])
@@ -117,8 +117,24 @@ class PhaseTwoTests(unittest.TestCase):
             validate_gps(91,77,BASE.isoformat(),BASE.isoformat())
         router = HaversineRouter()
         self.assertGreater(router.route_minutes((12.9,77.6),(12.91,77.61)),0)
+        self.assertEqual(compose_remaining_eta({"O2A":2,"FM":10,"Prep":15,"WT":3,"LM":20},"order_created"),40)
         self.assertEqual(compose_remaining_eta({"FM":10,"Prep":15,"WT":3,"LM":20},"courier_assigned"),38)
+        self.assertEqual(compose_remaining_eta({"Prep":15,"WT":3,"LM":20},"courier_arrived_restaurant"),38)
+        self.assertEqual(compose_remaining_eta({"FM":10,"WT":3,"LM":20},"food_ready"),33)
         self.assertEqual(dynamic_eta_update({"LM":12},"order_picked_up",BASE)["remaining_minutes"],12)
+        gps = {"latitude":12.9,"longitude":77.6,"recorded_at":BASE.isoformat()}
+        refreshed = dynamic_eta_update(
+            {"LM":90}, "en_route", BASE, gps,
+            customer_coordinates=(12.91,77.61), router=router,
+        )
+        self.assertTrue(refreshed["gps_used"])
+        self.assertLess(refreshed["remaining_minutes"], 90)
+        stale = dynamic_eta_update(
+            {"LM":90}, "en_route", BASE, dict(gps, recorded_at=(BASE-timedelta(minutes=5)).isoformat()),
+            customer_coordinates=(12.91,77.61), router=router,
+        )
+        self.assertFalse(stale["gps_used"])
+        self.assertEqual(stale["remaining_minutes"], 90)
 
 
 class PhaseFourTests(unittest.TestCase):

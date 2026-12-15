@@ -5,7 +5,7 @@ import hashlib
 import json
 import math
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping, Protocol
 
 LIFECYCLE = {"order_created", "restaurant_accepted", "courier_assigned",
@@ -156,10 +156,21 @@ class HaversineRouter:
 
 
 def compose_remaining_eta(stage_minutes: Mapping[str, float], current_state: str) -> float:
-    required = {"courier_assigned": ("FM", "Prep", "WT", "LM"),
-                "courier_arrived_restaurant": ("Prep", "WT", "LM"),
-                "food_ready": ("FM", "WT", "LM"),
-                "order_picked_up": ("LM",)}
+    """Compose remaining time under O2A + max(FM, Prep) + WT + LM.
+
+    Stage estimates are *remaining* durations at the supplied lifecycle state.
+    O2A is order creation to restaurant acceptance; FM is acceptance to courier
+    arrival (including assignment delay); Prep is acceptance to food readiness.
+    """
+    required = {
+        "order_created": ("O2A", "FM", "Prep", "WT", "LM"),
+        "restaurant_accepted": ("FM", "Prep", "WT", "LM"),
+        "courier_assigned": ("FM", "Prep", "WT", "LM"),
+        "courier_arrived_restaurant": ("Prep", "WT", "LM"),
+        "food_ready": ("FM", "WT", "LM"),
+        "order_picked_up": ("LM",),
+        "en_route": ("LM",),
+    }
     if current_state not in required:
         raise ValueError("unsupported current lifecycle state.")
     missing = set(required[current_state]) - set(stage_minutes)
@@ -171,17 +182,77 @@ def compose_remaining_eta(stage_minutes: Mapping[str, float], current_state: str
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
             raise ValueError(f"stage prediction {key} must be finite and non-negative.")
         selected[key] = float(value)
-    if current_state == "courier_assigned":
+    if current_state == "order_created":
+        return selected["O2A"] + max(selected["FM"], selected["Prep"]) + selected["WT"] + selected["LM"]
+    if current_state in {"restaurant_accepted", "courier_assigned"}:
         return max(selected["FM"], selected["Prep"]) + selected["WT"] + selected["LM"]
-    if current_state in {"courier_arrived_restaurant", "food_ready"}:
-        return max(selected.get("FM", 0.0), selected.get("Prep", 0.0)) + selected["WT"] + selected["LM"]
+    if current_state == "courier_arrived_restaurant":
+        return selected["Prep"] + selected["WT"] + selected["LM"]
+    if current_state == "food_ready":
+        return selected["FM"] + selected["WT"] + selected["LM"]
     return selected["LM"]
 
 
-def dynamic_eta_update(stage_minutes: Mapping[str, float], current_state: str,
-                       now: Any, gps: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    remaining = compose_remaining_eta(stage_minutes, current_state)
-    eta_at = _utc(now) + __import__("datetime").timedelta(minutes=remaining)
-    return {"remaining_minutes": round(remaining, 2), "eta_at": eta_at.isoformat(),
-            "current_state": current_state, "gps_used": bool(gps and not gps.get("stale", True)),
-            "estimate_status": "dynamic_stage_composition_not_customer_promise"}
+def dynamic_eta_update(
+    stage_minutes: Mapping[str, float],
+    current_state: str,
+    now: Any,
+    gps: Mapping[str, Any] | None = None,
+    *,
+    restaurant_coordinates: tuple[float, float] | None = None,
+    customer_coordinates: tuple[float, float] | None = None,
+    router: RoutingProvider | None = None,
+    max_gps_age_seconds: int = 120,
+) -> dict[str, Any]:
+    """Recompute remaining ETA; use a fresh courier GPS fix to refresh the active route leg.
+
+    GPS payload fields are latitude, longitude and recorded_at. Coordinates are never
+    returned in the result. Stale/invalid fixes leave the model stage estimates intact.
+    """
+    remaining_stages = dict(stage_minutes)
+    gps_used = False
+    gps_age_seconds = None
+    route_minutes = None
+    if gps is not None:
+        try:
+            fix = validate_gps(
+                gps.get("latitude"),
+                gps.get("longitude"),
+                gps.get("recorded_at"),
+                now,
+                max_age_seconds=max_gps_age_seconds,
+            )
+        except (TypeError, ValueError):
+            fix = None
+        if fix is not None:
+            gps_age_seconds = round(fix["age_seconds"], 2)
+            if not fix["stale"]:
+                destination = None
+                target_stage = None
+                if current_state in {"restaurant_accepted", "courier_assigned", "food_ready"}:
+                    destination = restaurant_coordinates
+                    target_stage = "FM"
+                elif current_state in {"order_picked_up", "en_route"}:
+                    destination = customer_coordinates
+                    target_stage = "LM"
+                if destination is not None and target_stage in remaining_stages:
+                    active_router = router or HaversineRouter()
+                    route_minutes = active_router.route_minutes(
+                        (fix["latitude"], fix["longitude"]),
+                        (float(destination[0]), float(destination[1])),
+                    )
+                    if not math.isfinite(route_minutes) or route_minutes < 0:
+                        raise ValueError("routing provider returned an invalid duration.")
+                    remaining_stages[target_stage] = route_minutes
+                    gps_used = True
+    remaining = compose_remaining_eta(remaining_stages, current_state)
+    eta_at = _utc(now) + timedelta(minutes=remaining)
+    return {
+        "remaining_minutes": round(remaining, 2),
+        "eta_at": eta_at.isoformat(),
+        "current_state": current_state,
+        "gps_used": gps_used,
+        "gps_age_seconds": gps_age_seconds,
+        "route_minutes_from_gps": round(route_minutes, 2) if route_minutes is not None else None,
+        "estimate_status": "dynamic_stage_composition_not_customer_promise",
+    }
