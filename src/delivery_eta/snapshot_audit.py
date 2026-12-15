@@ -27,6 +27,15 @@ class SnapshotAuditInputError(ValueError):
     """Raised when the snapshot cannot be safely opened or bounded."""
 
 
+def _snapshot_id(snapshot_reference: str) -> str:
+    material = json.dumps(
+        ["snapshot", snapshot_reference],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(material).hexdigest()
+
+
 def _stable_event_id(source_system: str, event_id: str) -> str:
     material = json.dumps(
         [source_system.casefold(), event_id],
@@ -40,8 +49,13 @@ def _base_report(manifest: Mapping[str, Any]) -> dict[str, Any]:
     export = manifest.get("export", {})
     return {
         "snapshot_audit_version": SNAPSHOT_AUDIT_VERSION,
-        "snapshot_reference": export.get("snapshot_reference"),
+        "snapshot_id": (
+            _snapshot_id(export["snapshot_reference"])
+            if isinstance(export.get("snapshot_reference"), str)
+            else None
+        ),
         "snapshot": {
+
             "expected_sha256": export.get("snapshot_sha256"),
             "actual_sha256": None,
             "checksum_matches": False,
@@ -201,13 +215,16 @@ def audit_operator_snapshot(
             source_errors["source_system_names_collide_after_normalization"] += 1
             continue
         source_definitions[source_key] = source
-        for field_name in (
+        source_fields = (
             source["event_id_field"],
             source["event_type_field"],
             source["event_time_field"],
             source["ingested_at_field"],
-        ):
-            source_field_names.add(field_name)
+        )
+        if len(set(source_fields)) != len(source_fields):
+            source_errors["source_field_mapping_is_ambiguous"] += 1
+            continue
+        source_field_names.update(source_fields)
 
     ambiguous_fields = source_field_names.intersection(_RESERVED_COLUMNS)
     if ambiguous_fields:
@@ -249,6 +266,7 @@ def audit_operator_snapshot(
     actual_rows = 0
     mapped_rows = 0
     rejected_rows = 0
+    row_count_complete = True
     try:
         for row in reader:
             if not row or all(value in (None, "") for value in row.values()):
@@ -257,6 +275,7 @@ def audit_operator_snapshot(
             actual_rows += 1
             if actual_rows > MAX_EVENT_ROWS:
                 source_errors["snapshot_exceeds_event_row_limit"] += 1
+                row_count_complete = False
                 break
 
             row_has_errors = False
@@ -330,9 +349,13 @@ def audit_operator_snapshot(
             mapped_rows += 1
     except csv.Error:
         source_errors["snapshot_csv_row_parse_error"] += 1
+        row_count_complete = False
 
     report["snapshot"]["actual_row_count"] = actual_rows
-    report["snapshot"]["row_count_matches"] = actual_rows == expected_rows
+    report["snapshot"]["row_count_complete"] = row_count_complete
+    report["snapshot"]["row_count_matches"] = (
+        row_count_complete and actual_rows == expected_rows
+    )
     report["source_contract"].update(
         {
             "mapped_rows": mapped_rows,
