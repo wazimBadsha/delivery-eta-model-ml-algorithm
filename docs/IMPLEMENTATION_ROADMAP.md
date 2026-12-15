@@ -35,7 +35,7 @@ For current progress, use merged code on `main`, tests and CI evidence, benchmar
 
 # Delivery ETA Model — Implementation Roadmap
 
-**Status:** Planning baseline  
+**Status:** Living implementation roadmap — verified snapshot dated 16 December 2026; historical planning baseline retained below.  
 **Repository:** https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm  
 **Initial repository state:** Empty repository; no application code, training data, model artifacts, CI pipeline or deployment environment was present when this roadmap was created.  
 **Planning horizon:** Approximately 28 weeks for the first complete progression, followed by continuous hardening. This is an indicative sequencing estimate drawn from the research plan, not a delivery commitment. Actual dates depend on data access, team capacity, deployment constraints and integration ownership.
