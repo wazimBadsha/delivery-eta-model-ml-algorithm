@@ -31,23 +31,35 @@ The merged application integration provides:
 
 **Verified evidence:** [PR #12](https://github.com/wazimBadsha/delivery-eta-model-ml-algorithm/pull/12) merged. [Post-merge CI](https://github.com/wazimBadsha/delivery-eta-model-ml-algorithm/actions/runs/49652843771) passed Python 3.11 and 3.12, including tests, profiler, temporal baseline, benchmark packaging and Docker build.
 
-## MongoDB-backed operator snapshot audit v1 (issue #13; feature branch; CI pending)
+## MongoDB-backed operator snapshot audit v1 (issue #13; PR #14 merged)
 
-The next Phase 0 engineering slice is on `feat/operator-snapshot-verification-v1` and tracked in [issue #13](https://github.com/wazimBadsha/delivery-eta-model-ml-algorithm/issues/13). It adds:
+PR #14 is merged into `main` as `7553fafc1cef67336b1f91ee970fc3218787761d`. Its pull-request CI run and the push-triggered CI run on the merge commit passed on Python 3.11 and 3.12. The complete job set includes unit/API contract tests, profiler, temporal baseline, benchmark packaging and Docker build. Issue #13 is closed.
 
-- Local manifest-bound snapshot verification using exact SHA-256 bytes and declared non-empty row count.
-- Bounded UTF-8 CSV read (16 MiB / 50,000 rows), strict data-minimizing column allowlist and manifest-specific source/schema field mappings.
-- Rejection of unknown source/schema/event mappings, unsupported columns, event timestamps outside the declared snapshot window and source-field mapping collisions.
-- In-memory conversion to source-scoped opaque event identities, then reuse of the existing canonical aggregate lifecycle event audit.
-- Aggregate-only report with an opaque snapshot ID; it does not return row identifiers, source identifiers or the local path.
-- Optional explicit persistence of the versioned aggregate report to `data_quality_reports`, only after the manifest has been registered. The Mongo repository validates report shape, checksum/row-count/status consistency and aggregate-only fields; deterministic report IDs make retries idempotent.
-- Atlas index `data_quality_reports.snapshot_id_1_created_at_-1` for snapshot audit history lookups.
+The merged implementation performs local manifest-bound checksum and row-count verification, bounded source/schema mapping validation, canonical lifecycle audit reuse and optional aggregate-only immutable/idempotent evidence persistence. It does not upload raw CSV rows. Atlas remains at seven collections, 22 indexes and zero application documents.
 
-**Verification state:** implementation and regression tests are on the feature branch; PR CI is pending. No local test execution is claimed because a local repository checkout/runtime was not available in this Chat Mode session. The Atlas index was created and read back successfully. No snapshot-audit document was inserted.
+## Phase 0–5 engineering implementation (feature branch; CI pending at this status revision)
 
-**Data gate remains open:** no representative operator export or its independent approval evidence has been supplied or audited. A structurally valid manifest and a successful snapshot content audit are not authorization, business semantic sign-off, representativeness, point-in-time feature lineage or training readiness. Phase 0 remains in progress until the real operator export and approval gates are independently satisfied.
+The feature branch `feat/end-to-end-eta-platform-v1` introduces these code surfaces:
 
-The Atlas cluster remains Free tier in AWS Mumbai. Existing Atlas database users have broad `atlasAdmin` privileges and are not suitable runtime identities. A dedicated database user with only `readWrite` on `delivery_eta` has not yet been provisioned; credentials disclosed earlier must be rotated. GitHub Actions application secrets are not configured. See [MongoDB Atlas configuration](operations/MONGODB_CONFIGURATION.md).
+- Phase 0B: deterministic synthetic-only manifest/snapshot generation through the real PR #14 audit path; fail-fast environment or mounted-secret configuration; Terraform for a dedicated cluster-scoped custom role/user with collection-only `FIND`, `INSERT`, `UPDATE`.
+- Phase 1: point-in-time feature filtering at each stage prediction time; chronological train/validation/test splits; five separately trained O2A/FM/Prep/WT/LM ridge models; snapshot-bound artifact serialization; MAE/RMSE/MAPE/bias evaluation; model-backed inference endpoint.
+- Phase 2: source-scoped idempotent event ledger, out-of-order event-time reduction, lifecycle guardrails, GPS coordinate/freshness validation, routing-provider interface, Haversine fallback and dynamic remaining-stage ETA composition.
+- Phase 3: disjoint residual-quantile calibration, pinball loss, empirical coverage/calibration error, quantile monotonicity and a minimum-support/padding-gated promise-window policy.
+- Phase 4: deterministic courier assignment and bounded two-/three-order candidate batching with pickup precedence, per-order detour, freshness and SLA checks.
+- Phase 5: checksum-bound file registry with promotion/rollback history, PSI and service health metrics, retraining decision thresholds, retry/backoff/circuit-breaker primitives, `/healthz`, `/readyz`, Docker packaging and operations runbook.
+
+These surfaces are implemented on the feature branch; their status becomes **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)** only after the branch's full Python 3.11/3.12 CI and Terraform validation pass. No production model or customer-promise eligibility is claimed. The inference route returns a point estimate and always leaves `customer_promise_eligible=false`.
+
+### Live external status and blockers
+
+- Atlas live state verified through the connected Atlas integration: project `delivery-eta-ml-project`; Free cluster `delivery-eta-mba` in AWS Mumbai; seven collections; 22 indexes; zero documents in all seven application collections.
+- Only the two existing broad `atlasAdmin` users are present. The new custom role/user Terraform has **not** been applied. The Atlas connector does not provide the required custom-role creation workflow. Applying the stack requires authorized Atlas Project Owner / Database Access Admin credentials.
+- One access-list entry is `106.51.162.220/32`; no permanent unrestricted CIDR was added.
+- No approved real operator event export/manifest was found or supplied in this task. Real operator record count ingested remains zero.
+- `MONGODB_URI`, `DELIVERY_ETA_INGESTION_TOKEN`, deployment model bundle, production egress/network restrictions and routing/GPS provider credentials are not configured in a deployed runtime.
+- The file-backed registry is single-host only; monitoring and retraining decisions are primitives, not a hosted alerting/scheduler integration. Live GPS persistence, route-provider integration, model shadow deployment and fleet-scale optimization still require real provider/system integration.
+
+See [Phase 0–5 runbook](operations/PHASE_0_TO_5_RUNBOOK.md), [Atlas Terraform](../../terraform/atlas/README.md) and [credential rotation runbook](operations/ATLAS_CREDENTIAL_ROTATION.md).
 
 ## Public dataset benchmark (research-only)
 

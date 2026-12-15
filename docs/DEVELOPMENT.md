@@ -117,6 +117,35 @@ delivery-eta baseline /path/to/orders.csv \
 
 The cutoff must be selected before looking at test outcomes. Compare all future models on the same temporal holdout. The zone-hour baseline is a sanity benchmark, not evidence of production readiness.
 
+## Synthetic operator onboarding contract
+
+Generate a deterministic synthetic manifest and event snapshot and send it through the same verifier used for operator snapshots:
+
+```bash
+delivery-eta-onboard --output-dir /tmp/delivery-eta-synthetic --orders 12
+```
+
+The report explicitly records `real_operator_records_ingested=0` and keeps training readiness unestablished.
+
+## Train the five stage models
+
+Prepare a JSON file containing `snapshot_sha256`, `data_classification`, `orders`, and canonical `events`. Each order must provide `features` and a per-feature `feature_available_at` timestamp. Training filters every feature against each stage prediction time, then uses disjoint chronological train/validation/test cutoffs.
+
+```bash
+delivery-eta-train /secure/datasets/point-in-time.json \
+  --validation-start 2026-10-20T00:00:00+00:00 \
+  --test-start 2026-10-27T00:00:00+00:00 \
+  --model-version stage-v1 \
+  --artifact artifacts/models/stage-v1.json \
+  --report artifacts/reports/stage-v1.json
+```
+
+This writes five independent stage models and a per-stage MAE/RMSE/MAPE/bias report. Synthetic data can validate serialization and inference, but never qualifies a model for production promotion.
+
+## Model-backed serving
+
+Set `DELIVERY_ETA_MODEL_BUNDLE_PATH` to a validated five-stage bundle before starting the API. `GET /readyz` reports not-ready until the model is loaded and any environment-required database is connected. `POST /api/v1/eta/predict` requires feature sets for O2A, FM, Prep, WT and LM and returns a point estimate; it does not issue a customer promise.
+
 ## Synthetic fixture
 
 `tests/fixtures_synthetic_orders.csv` is a tiny synthetic file for CLI smoke testing only. It is not real operational data and must never be used to claim model performance.

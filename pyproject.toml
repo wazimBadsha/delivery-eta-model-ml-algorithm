@@ -25,6 +25,8 @@ test = [
 
 [project.scripts]
 delivery-eta = "delivery_eta.cli:main"
+delivery-eta-onboard = "delivery_eta.onboarding:main"
+delivery-eta-train = "delivery_eta.training_pipeline:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

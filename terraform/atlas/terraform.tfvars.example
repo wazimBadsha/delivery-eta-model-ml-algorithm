@@ -1,0 +1,5 @@
+atlas_project_id         = "REPLACE_WITH_24_HEX_PROJECT_ID"
+cluster_name              = "delivery-eta-mba"
+database_name             = "delivery_eta"
+runtime_username          = "delivery_eta_runtime"
+runtime_password_version  = 1
