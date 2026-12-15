@@ -28,6 +28,51 @@ def regression_metrics(actual: Sequence[float], predicted: Sequence[float]) -> d
     }
 
 
+def _lifecycle_coverage(
+    orders: Sequence[Mapping[str, Any]],
+    events: Sequence[Mapping[str, Any]],
+    datasets: Mapping[str, Sequence[Mapping[str, Any]]],
+) -> dict[str, Any]:
+    order_ids = [str(order.get("order_id", "")).strip() for order in orders]
+    if any(not order_id for order_id in order_ids):
+        raise ValueError("orders require non-empty order_id values.")
+    if len(order_ids) != len(set(order_ids)):
+        raise ValueError("training input contains duplicate order identifiers.")
+    known = set(order_ids)
+    event_types: dict[str, set[str]] = {order_id: set() for order_id in known}
+    unknown_order_events = 0
+    for event in events:
+        order_id = str(event.get("order_id", "")).strip()
+        event_type = str(event.get("event_type", "")).strip()
+        if order_id not in known:
+            unknown_order_events += 1
+            continue
+        event_types[order_id].add(event_type)
+    cancelled = sum("cancelled" in kinds for kinds in event_types.values())
+    delivered = sum("delivered" in kinds for kinds in event_types.values())
+    conflicting_terminal_orders = sum(
+        "cancelled" in kinds and "delivered" in kinds for kinds in event_types.values()
+    )
+    if conflicting_terminal_orders:
+        raise ValueError("training data contains orders marked both delivered and cancelled.")
+    non_terminal = sum(
+        "cancelled" not in kinds and "delivered" not in kinds
+        for kinds in event_types.values()
+    )
+    return {
+        "input_orders": len(orders),
+        "delivered_orders_observed": delivered,
+        "cancelled_orders_excluded": cancelled,
+        "non_terminal_orders_at_snapshot": non_terminal,
+        "events_for_unknown_orders": unknown_order_events,
+        "stage_label_support": {stage: len(datasets.get(stage, ())) for stage in STAGES},
+        "selection_bias_warning": (
+            "Cancelled orders are excluded from stage training; non-terminal orders may contribute only "
+            "to stages with observed start/end events. Review cancellation and censoring bias before promotion."
+        ),
+    }
+
+
 def train_stage_bundle(
     orders: Sequence[Mapping[str, Any]],
     events: Sequence[Mapping[str, Any]],
@@ -50,6 +95,7 @@ def train_stage_bundle(
         if any(not isinstance(ref, str) or not ref.strip() for ref in approval_references):
             raise ValueError("approval references must be non-empty opaque identifiers.")
     datasets = build_stage_datasets(orders, events)
+    lifecycle_coverage = _lifecycle_coverage(orders, events, datasets)
     splits: dict[str, dict[str, list[Mapping[str, Any]]]] = {}
     for stage in STAGES:
         splits[stage] = temporal_split(datasets[stage], validation_start, test_start)
@@ -65,6 +111,7 @@ def train_stage_bundle(
         ),
         "promotion_eligible": False,
         "approval_reference_count": len(approval_references),
+        "lifecycle_coverage": lifecycle_coverage,
         "stage_metrics": {},
     }
     for stage in STAGES:

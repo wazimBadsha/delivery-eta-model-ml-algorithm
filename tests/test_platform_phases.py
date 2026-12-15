@@ -92,6 +92,16 @@ class PhaseThreeTests(unittest.TestCase):
         self.assertGreaterEqual(metric["pinball_loss"], 0)
         self.assertFalse(customer_promise_window({"0.5": 30, "0.9": 45}, calibration_support=20)["eligible"])
         self.assertTrue(customer_promise_window({"0.5": 30, "0.9": 45}, calibration_support=200)["eligible"])
+        lower_quantile_only = customer_promise_window(
+            {"0.5": 30, "0.8": 36}, target_on_time_rate=0.9, calibration_support=200
+        )
+        self.assertFalse(lower_quantile_only["eligible"])
+        self.assertEqual(lower_quantile_only["reason"], "missing_quantile_at_or_above_target")
+        ceiling_quantile = customer_promise_window(
+            {"0.5": 30, "0.8": 36, "0.9": 42}, target_on_time_rate=0.85, calibration_support=200
+        )
+        self.assertTrue(ceiling_quantile["eligible"])
+        self.assertEqual(ceiling_quantile["selected_quantile"], 0.9)
 
 
 class PhaseTwoTests(unittest.TestCase):
@@ -147,12 +157,18 @@ class PhaseFourTests(unittest.TestCase):
             {"order_id":"o2","priority":1,"restaurant_latitude":12.901,"restaurant_longitude":77.601,"prep_ready_at_minutes":6},
         ]
         couriers = [{"courier_id":"c1","latitude":12.9,"longitude":77.6,"capacity":2}]
-        self.assertEqual(assign_couriers(orders,couriers,0,router)["assignment_count"],2)
+        assigned = assign_couriers(orders,couriers,0,router)
+        self.assertEqual(assigned["assignment_count"], 2)
+        self.assertEqual(assigned["unassigned_order_ids"], [])
         first = dict(orders[0],customer_latitude=12.905,customer_longitude=77.605,sla_deadline_minutes=60,base_delivery_minutes=20)
         second = dict(orders[1],customer_latitude=12.906,customer_longitude=77.606,sla_deadline_minutes=60,base_delivery_minutes=20)
         batch = optimize_two_order_batch({"latitude":12.9,"longitude":77.6},first,second,router,
                                          max_extra_detour_minutes=60,max_freshness_minutes=60,sla_deadline_minutes=120)
-        self.assertIn("feasible",batch)
+        self.assertTrue(batch["feasible"])
+        self.assertTrue(batch["sla_compliant"])
+        self.assertLess(batch["batched_route_minutes"], batch["unbatched_route_minutes"])
+        self.assertLessEqual(batch["max_extra_detour_minutes"], 60)
+        self.assertLessEqual(batch["max_freshness_minutes"], 60)
 
 
 class PhaseFiveTests(unittest.TestCase):
@@ -169,7 +185,7 @@ class PhaseFiveTests(unittest.TestCase):
             registry.rollback()
             self.assertEqual(registry.current_production()["version"],"v1")
             with self.assertRaises(RegistryError):
-                registry.register("v1",b,"a"*64,{"mae":5.0})
+                registry.register("v1",b,"a"*64,{**release_gate,"mae":5.0})
 
     def test_drift_health_retraining_and_resilience(self):
         reference=[float(i) for i in range(100)]; current=[float(i+15) for i in range(100)]

@@ -86,6 +86,8 @@ def build_stage_datasets(orders: Sequence[Mapping[str, Any]], events: Sequence[M
             raise ValueError("order rows require order_id.")
         created = _time(order.get("created_at"), "created_at")
         timeline = by_order.get(order_id, {})
+        if "cancelled" in timeline and "delivered" in timeline:
+            raise ValueError("an order cannot be both cancelled and delivered.")
         if "cancelled" in timeline:
             continue
         def single(name: str) -> datetime | None:

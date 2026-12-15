@@ -8,7 +8,7 @@ import tempfile
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 
 class RegistryError(ValueError):
@@ -17,6 +17,14 @@ class RegistryError(ValueError):
 
 class FileModelRegistry:
     """Small single-host registry; use transactional storage for multi-replica deployments."""
+
+    _PROMOTION_REQUIREMENTS = {
+        "data_classification": "operator_approved",
+        "promotion_eligible": True,
+        "snapshot_verified": True,
+        "calibration_verified": True,
+        "operational_signoff": True,
+    }
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
@@ -31,6 +39,8 @@ class FileModelRegistry:
             raise RegistryError("model registry metadata is unreadable.") from None
         if value.get("registry_version") != "1.0":
             raise RegistryError("unsupported model registry version.")
+        if not isinstance(value.get("models"), dict) or not isinstance(value.get("history"), list):
+            raise RegistryError("model registry structure is invalid.")
         return value
 
     def _save(self, value: dict[str, Any]) -> None:
@@ -47,12 +57,24 @@ class FileModelRegistry:
             if os.path.exists(temporary):
                 os.unlink(temporary)
 
-    def register(self, version: str, artifact_path: str | Path, snapshot_sha256: str,
-                 metrics: dict[str, Any]) -> dict[str, Any]:
+    def register(
+        self,
+        version: str,
+        artifact_path: str | Path,
+        snapshot_sha256: str,
+        metrics: dict[str, Any],
+    ) -> dict[str, Any]:
         if not version or len(version) > 64:
             raise RegistryError("model version is invalid.")
-        if len(snapshot_sha256) != 64 or any(c not in "0123456789abcdef" for c in snapshot_sha256):
+        if (len(snapshot_sha256) != 64
+                or any(character not in "0123456789abcdef" for character in snapshot_sha256)):
             raise RegistryError("snapshot lineage must be a lowercase SHA-256 digest.")
+        if not isinstance(metrics, dict):
+            raise RegistryError("model metrics and release evidence must be an object.")
+        try:
+            json.dumps(metrics, allow_nan=False)
+        except (TypeError, ValueError):
+            raise RegistryError("model metrics contain unsupported or non-finite values.") from None
         artifact = Path(artifact_path)
         if not artifact.is_file():
             raise RegistryError("model artifact is unavailable.")
@@ -60,17 +82,38 @@ class FileModelRegistry:
         with self._lock:
             state = self._load()
             existing = state["models"].get(version)
-            immutable_fields = {"artifact_path": str(artifact.resolve()), "artifact_sha256": digest,
-                                "snapshot_sha256": snapshot_sha256, "metrics": metrics}
+            immutable_fields = {
+                "artifact_path": str(artifact.resolve()),
+                "artifact_sha256": digest,
+                "snapshot_sha256": snapshot_sha256,
+                "metrics": metrics,
+            }
             if existing:
                 if any(existing.get(key) != value for key, value in immutable_fields.items()):
                     raise RegistryError("model version is immutable and already registered.")
                 return existing
-            record = {"version": version, **immutable_fields, "stage": "staging",
-                      "registered_at": datetime.now(timezone.utc).isoformat()}
+            record = {
+                "version": version,
+                **immutable_fields,
+                "stage": "staging",
+                "registered_at": datetime.now(timezone.utc).isoformat(),
+            }
             state["models"][version] = record
             self._save(state)
             return record
+
+    @classmethod
+    def _assert_promotion_eligible(cls, metrics: Mapping[str, Any]) -> None:
+        missing = [
+            key for key, expected in cls._PROMOTION_REQUIREMENTS.items()
+            if metrics.get(key) is not expected and metrics.get(key) != expected
+        ]
+        if type(metrics.get("approval_reference_count")) is not int or metrics["approval_reference_count"] < 4:
+            missing.append("approval_reference_count>=4")
+        if missing:
+            raise RegistryError(
+                "model release gate is not satisfied: " + ", ".join(sorted(missing))
+            )
 
     def promote(self, version: str) -> dict[str, Any]:
         with self._lock:
@@ -80,16 +123,25 @@ class FileModelRegistry:
                 raise RegistryError("model version is not registered.")
             if record.get("stage") not in {"staging", "retired"}:
                 raise RegistryError("only a staging or retired model can be promoted.")
+            metrics = record.get("metrics")
+            if not isinstance(metrics, Mapping):
+                raise RegistryError("model release evidence is missing.")
+            self._assert_promotion_eligible(metrics)
             artifact = Path(record["artifact_path"])
-            if not artifact.is_file() or hashlib.sha256(artifact.read_bytes()).hexdigest() != record["artifact_sha256"]:
+            if (not artifact.is_file()
+                    or hashlib.sha256(artifact.read_bytes()).hexdigest() != record["artifact_sha256"]):
                 raise RegistryError("model artifact checksum verification failed.")
             previous = state.get("production")
             if previous:
                 state["models"][previous]["stage"] = "retired"
             record["stage"] = "production"
             state["production"] = version
-            state["history"].append({"action": "promote", "version": version,
-                                     "previous": previous, "at": datetime.now(timezone.utc).isoformat()})
+            state["history"].append({
+                "action": "promote",
+                "version": version,
+                "previous": previous,
+                "at": datetime.now(timezone.utc).isoformat(),
+            })
             self._save(state)
             return record
 
@@ -106,14 +158,23 @@ class FileModelRegistry:
             target = state["models"].get(previous)
             if not target:
                 raise RegistryError("rollback target is no longer registered.")
+            metrics = target.get("metrics")
+            if not isinstance(metrics, Mapping):
+                raise RegistryError("rollback release evidence is missing.")
+            self._assert_promotion_eligible(metrics)
             artifact = Path(target["artifact_path"])
-            if not artifact.is_file() or hashlib.sha256(artifact.read_bytes()).hexdigest() != target["artifact_sha256"]:
+            if (not artifact.is_file()
+                    or hashlib.sha256(artifact.read_bytes()).hexdigest() != target["artifact_sha256"]):
                 raise RegistryError("rollback artifact checksum verification failed.")
             state["models"][current]["stage"] = "retired"
             target["stage"] = "production"
             state["production"] = previous
-            state["history"].append({"action": "rollback", "version": previous, "previous": current,
-                                     "at": datetime.now(timezone.utc).isoformat()})
+            state["history"].append({
+                "action": "rollback",
+                "version": previous,
+                "previous": current,
+                "at": datetime.now(timezone.utc).isoformat(),
+            })
             self._save(state)
             return target
 

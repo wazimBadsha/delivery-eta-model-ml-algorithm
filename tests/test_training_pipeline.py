@@ -42,10 +42,44 @@ class TrainingPipelineTests(unittest.TestCase):
             self.assertEqual(report["artifact_model_count"], 5)
             self.assertFalse(report["promotion_eligible"])
             self.assertEqual(report["data_classification"], "synthetic_contract_only")
+            self.assertEqual(report["lifecycle_coverage"]["input_orders"], 36)
+            self.assertEqual(report["lifecycle_coverage"]["cancelled_orders_excluded"], 0)
+            self.assertEqual(report["lifecycle_coverage"]["non_terminal_orders_at_snapshot"], 0)
             self.assertEqual(set(report["stage_metrics"]), {"O2A", "FM", "Prep", "WT", "LM"})
             for stage in report["stage_metrics"].values():
                 self.assertGreater(stage["split_support"]["test"], 0)
                 self.assertIn("rmse_minutes", stage["metrics"]["test"])
+
+    def test_training_report_surfaces_cancelled_and_non_terminal_coverage(self):
+        orders, events = fixture(36)
+        orders.append({
+            "order_id": "cancelled-order", "created_at": (BASE + timedelta(days=20)).isoformat(),
+            "features": {"zone": "west"},
+            "feature_available_at": {"zone": (BASE + timedelta(days=20)).isoformat()},
+        })
+        events.append({
+            "order_id": "cancelled-order", "event_type": "order_created",
+            "event_time": (BASE + timedelta(days=20)).isoformat(),
+        })
+        events.append({
+            "order_id": "cancelled-order", "event_type": "cancelled",
+            "event_time": (BASE + timedelta(days=20, minutes=5)).isoformat(),
+        })
+        orders.append({
+            "order_id": "censored-order", "created_at": (BASE + timedelta(days=21)).isoformat(),
+            "features": {"zone": "east"},
+            "feature_available_at": {"zone": (BASE + timedelta(days=21)).isoformat()},
+        })
+        with tempfile.TemporaryDirectory() as folder:
+            report = train_stage_bundle(
+                orders, events, "a" * 64, "coverage-v1",
+                (BASE + timedelta(hours=45)).isoformat(),
+                (BASE + timedelta(hours=75)).isoformat(),
+                Path(folder) / "coverage.json",
+            )
+            self.assertEqual(report["lifecycle_coverage"]["cancelled_orders_excluded"], 1)
+            self.assertEqual(report["lifecycle_coverage"]["non_terminal_orders_at_snapshot"], 1)
+            self.assertIn("selection bias", report["lifecycle_coverage"]["selection_bias_warning"])
 
     def test_operator_data_requires_acknowledgement_and_approval_references(self):
         orders, events = fixture()

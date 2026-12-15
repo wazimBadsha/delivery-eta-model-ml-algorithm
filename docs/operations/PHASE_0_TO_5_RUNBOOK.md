@@ -59,7 +59,9 @@ Each stage is trained separately with a ridge regression model, using only featu
 
 The end-to-end total composes to `O2A + max(FM, Prep) + WT + LM`, where O2A is order creation to restaurant acceptance, FM is acceptance to courier arrival (including assignment delay), Prep is acceptance to food-ready, WT is wait after both arrival and ready until pickup, and LM is pickup to delivery. A model loaded by `DELIVERY_ETA_MODEL_BUNDLE_PATH` enables `POST /api/v1/eta/predict`. The response is a model point estimate, not a calibrated customer promise. `/readyz` returns ready only when a model bundle is loaded and any required database is connected.
 
-Synthetic training is useful for exercising interfaces and CI only. It is never eligible for production promotion.
+The training report also exposes delivered/cancelled/non-terminal snapshot coverage, event rows outside the order extract and per-stage label support; cancelled orders are excluded from stage training and selection bias must be reviewed. Contradictory delivered-and-cancelled terminal states are rejected.
+
+Synthetic training is useful for exercising interfaces and CI only. It is never eligible for production promotion. The model registry rejects promotion unless the registered release evidence explicitly records operator-approved data, verified snapshot lineage, verified calibration, operational sign-off and at least four independent approval references. These fields are a release-contract gate, not an approval workflow; their evidence must be verified independently.
 
 ## Phase 2 — live lifecycle, GPS and routing
 
@@ -69,7 +71,7 @@ The current GPS ledger and default routing fallback are reference/contract compo
 
 ## Phase 3 — uncertainty and promise policy
 
-`probabilistic.py` supports residual quantile calibration on a disjoint calibration sample, pinball loss, empirical coverage, calibration error and quantile monotonicity. The promise-window policy requires a minimum calibration sample and a bounded upper-window padding. The model serving endpoint keeps `customer_promise_eligible=false` until a calibrated model and operator-approved SLA policy are explicitly connected.
+`probabilistic.py` supports residual quantile calibration on a disjoint calibration sample, pinball loss, empirical coverage, calibration error and quantile monotonicity. The promise-window policy requires a P50 lower bound, a calibrated quantile at or above the requested on-time SLA, a minimum calibration sample and a bounded upper-window padding. It never substitutes a lower quantile when the requested SLA quantile is unavailable. The model serving endpoint keeps `customer_promise_eligible=false` until a calibrated model and operator-approved SLA policy are explicitly connected.
 
 ## Phase 4 — assignment and batching
 
