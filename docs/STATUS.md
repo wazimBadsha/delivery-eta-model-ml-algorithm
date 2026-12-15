@@ -11,7 +11,7 @@
 - Chronological zone/hour baseline vs LightGBM experiment completed.
 - P75/P80 LightGBM quantile experiment completed with a disjoint later calibration window.
 - Sanitized reports, data profile, metrics, slice diagnostics, feature importance and checksum committed under `reports/public_dataset_benchmark/`.
-- A responsive showcase UI, illustrative stage calculator, read-only benchmark endpoint, read-only operational-event CSV audit, synthetic-only walkthrough, and Docker packaging are implemented.
+- A responsive showcase UI, illustrative stage calculator, read-only benchmark endpoint, read-only operational-event CSV audit, synthetic-only walkthrough, operator intake-manifest validator, and Docker packaging are implemented.
 
 ## Public dataset benchmark (research-only)
 
