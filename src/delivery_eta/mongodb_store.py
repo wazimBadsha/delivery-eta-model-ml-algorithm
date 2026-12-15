@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -429,6 +430,24 @@ class MongoEventStore:
             raise SnapshotAuditRegistrationError("Source contract summary is invalid.")
         if source_contract.get("status") not in {"pass", "rejected", "not_run"}:
             raise SnapshotAuditRegistrationError("Source contract status is invalid.")
+        for field_name in ("declared_source_count", "mapped_rows", "rejected_rows"):
+            if type(source_contract.get(field_name)) is not int or source_contract[field_name] < 0:
+                raise SnapshotAuditRegistrationError("Source contract counts are invalid.")
+        source_errors = source_contract.get("error_counts")
+        if not isinstance(source_errors, Mapping) or any(
+            not isinstance(key, str)
+            or not re.fullmatch(r"[a-z0-9_]{1,100}", key)
+            or type(value) is not int
+            or value < 0
+            for key, value in source_errors.items()
+        ):
+            raise SnapshotAuditRegistrationError("Source contract error codes are invalid.")
+        error_codes = audit_report.get("error_codes")
+        if not isinstance(error_codes, list) or any(
+            not isinstance(code, str) or not re.fullmatch(r"[a-z0-9_]{1,100}", code)
+            for code in error_codes
+        ):
+            raise SnapshotAuditRegistrationError("Snapshot audit error codes are invalid.")
 
         event_audit = audit_report.get("event_audit")
         if event_audit is not None:
@@ -443,8 +462,156 @@ class MongoEventStore:
                 "limitations",
             }:
                 raise SnapshotAuditRegistrationError("Event audit report shape is invalid.")
-            if event_audit.get("quality_status") not in {"pass", "warnings", "blocked"}:
-                raise SnapshotAuditRegistrationError("Event audit quality status is invalid.")
+            if (
+                event_audit.get("quality_status") not in {"pass", "warnings", "blocked"}
+                or event_audit.get("training_readiness")
+                != "requires_event_semantics_signoff_and_slice_support"
+            ):
+                raise SnapshotAuditRegistrationError("Event audit status is invalid.")
+
+            event_privacy = event_audit.get("privacy")
+            if (
+                not isinstance(event_privacy, Mapping)
+                or set(event_privacy)
+                != {"raw_rows_persisted", "identifiers_returned", "processing"}
+                or event_privacy.get("raw_rows_persisted") is not False
+                or event_privacy.get("identifiers_returned") is not False
+                or event_privacy.get("processing") != "in_memory_aggregate_only"
+            ):
+                raise SnapshotAuditRegistrationError("Event audit privacy metadata is invalid.")
+
+            input_summary = event_audit.get("input")
+            if not isinstance(input_summary, Mapping) or set(input_summary) != {
+                "rows_seen", "valid_rows", "invalid_rows", "distinct_orders"
+            } or any(
+                type(input_summary.get(key)) is not int or input_summary[key] < 0
+                for key in ("rows_seen", "valid_rows", "invalid_rows", "distinct_orders")
+            ):
+                raise SnapshotAuditRegistrationError("Event audit input summary is invalid.")
+
+            integrity = event_audit.get("integrity")
+            integrity_count_keys = {
+                "duplicate_event_ids",
+                "duplicate_event_id_cross_order",
+                "chronology_violations",
+                "future_or_clock_skewed_events",
+                "delivered_orders_missing_required_events",
+            }
+            canonical_events = {
+                "order_created", "restaurant_accepted", "courier_assigned",
+                "courier_arrived_restaurant", "food_ready", "order_picked_up",
+                "delivered", "courier_reassigned", "cancelled",
+            }
+            if not isinstance(integrity, Mapping) or set(integrity) != (
+                integrity_count_keys | {"row_error_counts", "ingestion_lag_minutes", "event_counts"}
+            ):
+                raise SnapshotAuditRegistrationError("Event audit integrity summary is invalid.")
+            if any(
+                type(integrity.get(key)) is not int or integrity[key] < 0
+                for key in integrity_count_keys
+            ):
+                raise SnapshotAuditRegistrationError("Event audit integrity counts are invalid.")
+
+            row_errors = integrity.get("row_error_counts")
+            if not isinstance(row_errors, Mapping) or any(
+                not isinstance(key, str)
+                or not re.fullmatch(r"[a-z0-9_]{1,100}", key)
+                or type(value) is not int
+                or value < 0
+                for key, value in row_errors.items()
+            ):
+                raise SnapshotAuditRegistrationError("Event audit row error codes are invalid.")
+
+            lag_summary = integrity.get("ingestion_lag_minutes")
+            if not isinstance(lag_summary, Mapping) or set(lag_summary) != {"p50", "p95"}:
+                raise SnapshotAuditRegistrationError("Event audit ingestion lag summary is invalid.")
+            if any(
+                value is not None
+                and (
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                    or not math.isfinite(value)
+                )
+                for value in lag_summary.values()
+            ):
+                raise SnapshotAuditRegistrationError("Event audit lag values are invalid.")
+
+            event_counts = integrity.get("event_counts")
+            if not isinstance(event_counts, Mapping) or set(event_counts) != canonical_events:
+                raise SnapshotAuditRegistrationError("Event audit event counts are invalid.")
+            if any(type(value) is not int or value < 0 for value in event_counts.values()):
+                raise SnapshotAuditRegistrationError("Event audit event counts are invalid.")
+
+            lifecycle = event_audit.get("order_lifecycle")
+            lifecycle_events = {
+                "order_created", "restaurant_accepted", "courier_assigned",
+                "courier_arrived_restaurant", "food_ready", "order_picked_up", "delivered",
+            }
+            stage_names = {
+                "order_to_assignment", "first_mile", "prep_elapsed_from_order",
+                "restaurant_acceptance", "kitchen_preparation", "last_mile",
+                "end_to_end", "courier_wait",
+            }
+            if not isinstance(lifecycle, Mapping) or set(lifecycle) != {
+                "delivered_orders",
+                "complete_stage_timelines",
+                "cancelled_orders",
+                "delivered_and_cancelled_orders",
+                "orders_missing_event",
+                "ambiguous_stage_orders",
+            }:
+                raise SnapshotAuditRegistrationError("Event audit lifecycle summary is invalid.")
+            if any(
+                type(lifecycle.get(key)) is not int or lifecycle[key] < 0
+                for key in (
+                    "delivered_orders", "complete_stage_timelines",
+                    "cancelled_orders", "delivered_and_cancelled_orders",
+                )
+            ):
+                raise SnapshotAuditRegistrationError("Event audit lifecycle counts are invalid.")
+            for field_name, allowed in (
+                ("orders_missing_event", lifecycle_events),
+                ("ambiguous_stage_orders", stage_names),
+            ):
+                values = lifecycle.get(field_name)
+                if (
+                    not isinstance(values, Mapping)
+                    or set(values) != allowed
+                    or any(type(value) is not int or value < 0 for value in values.values())
+                ):
+                    raise SnapshotAuditRegistrationError("Event audit lifecycle breakdown is invalid.")
+
+            stage_metrics = event_audit.get("stage_metrics")
+            if not isinstance(stage_metrics, Mapping) or set(stage_metrics) != stage_names:
+                raise SnapshotAuditRegistrationError("Event audit stage metrics are invalid.")
+            for metrics in stage_metrics.values():
+                if not isinstance(metrics, Mapping) or set(metrics) != {
+                    "support", "p50_minutes", "p75_minutes", "p90_minutes", "mean_minutes"
+                }:
+                    raise SnapshotAuditRegistrationError("Event audit stage metrics are invalid.")
+                if type(metrics.get("support")) is not int or metrics["support"] < 0:
+                    raise SnapshotAuditRegistrationError("Event audit stage support is invalid.")
+                if any(
+                    value is not None
+                    and (
+                        isinstance(value, bool)
+                        or not isinstance(value, (int, float))
+                        or not math.isfinite(value)
+                        or value < 0
+                    )
+                    for name, value in metrics.items()
+                    if name != "support"
+                ):
+                    raise SnapshotAuditRegistrationError("Event audit stage values are invalid.")
+
+            expected_limitations = [
+                "The audit checks structural and timestamp consistency, not the business meaning of each source event.",
+                "The operator must approve event-to-stage mappings and timestamp semantics before stage training.",
+                "Observed stage support is not evidence of representative coverage or production model readiness.",
+                "No raw event row, order identifier, event identifier, courier identifier, or customer field is returned or persisted.",
+            ]
+            if event_audit.get("limitations") != expected_limitations:
+                raise SnapshotAuditRegistrationError("Event audit limitations metadata is invalid.")
 
         overall_status = audit_report.get("overall_status")
         if overall_status not in {"verified", "verified_with_warnings", "rejected"}:
