@@ -92,3 +92,28 @@ delivery-eta-train /secure/datasets/point-in-time.json \
 The five-stage serving route is enabled only when `DELIVERY_ETA_MODEL_BUNDLE_PATH` points to a valid bundle. It returns a point estimate and keeps customer-promise eligibility disabled until independent calibration and SLA gates are satisfied. See [Phase 0–5 Runbook](docs/operations/PHASE_0_TO_5_RUNBOOK.md).
 
 **Boundary:** synthetic/contract runs are engineering evidence, not operator data. The Atlas Terraform is not applied, no least-privilege user has been created, and no real operator records have been ingested. See [Project Status](docs/STATUS.md).
+
+
+#Sandbox test output
+8 / 8
+Offline provider contract tests passed
+
+Python 3.13.5 · Exit code 0 · 0 failures
+Validation	Result
+Five-stage ETA composition	PASS
+Structured JSON schema	PASS
+Feature allowlisting	PASS
+Sensitive feature exclusion	PASS
+Quota-error diagnostics and redaction	PASS
+Incomplete response handling	PASS
+Invalid prediction rejection	PASS
+Malformed JSON rejection	PASS
+
+## Author & Links
+
+Created by **Badhusha K** (Senior Full Stack, Distributed Systems & AI Engineer).
+
+- GitHub: https://github.com/wazimBadsha
+- LinkedIn: https://www.linkedin.com/in/badhushak
+- Medium: https://medium.com/@muhammadbadhusha
+- X: https://x.com/badhusha0071
