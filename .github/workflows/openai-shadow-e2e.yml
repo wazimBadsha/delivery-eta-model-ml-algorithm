@@ -15,6 +15,7 @@ jobs:
     name: Live OpenAI adapter and API end-to-end smoke test
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment: data
     env:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       DELIVERY_ETA_OPENAI_MODEL: ${{ vars.DELIVERY_ETA_OPENAI_MODEL }}
