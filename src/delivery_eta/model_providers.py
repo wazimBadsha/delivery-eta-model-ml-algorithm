@@ -190,15 +190,38 @@ class OpenAIShadowEtaProvider:
                 provider_response_id=getattr(response, "id", None),
             ) from None
         if not isinstance(predictions, dict) or set(predictions) != set(STAGES):
-            raise ModelProviderError("OpenAI shadow response omitted or added stage predictions.")
+            raise ModelProviderError(
+                "OpenAI shadow response omitted or added stage predictions.",
+                provider_error_type="invalid_response",
+                provider_error_code="invalid_prediction_shape",
+                provider_response_id=getattr(response, "id", None),
+            )
         validated: dict[str, float] = {}
         for stage in STAGES:
             value = predictions[stage]
             if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise ModelProviderError(f"OpenAI shadow prediction for {stage} is not numeric.")
-            number = float(value)
+                raise ModelProviderError(
+                    f"OpenAI shadow prediction for {stage} is not numeric.",
+                    provider_error_type="invalid_response",
+                    provider_error_code="non_numeric_prediction",
+                    provider_response_id=getattr(response, "id", None),
+                )
+            try:
+                number = float(value)
+            except (OverflowError, ValueError):
+                raise ModelProviderError(
+                    f"OpenAI shadow prediction for {stage} is outside 0–360 minutes.",
+                    provider_error_type="invalid_response",
+                    provider_error_code="prediction_out_of_range",
+                    provider_response_id=getattr(response, "id", None),
+                ) from None
             if not math.isfinite(number) or number < 0 or number > 360:
-                raise ModelProviderError(f"OpenAI shadow prediction for {stage} is outside 0–360 minutes.")
+                raise ModelProviderError(
+                    f"OpenAI shadow prediction for {stage} is outside 0–360 minutes.",
+                    provider_error_type="invalid_response",
+                    provider_error_code="prediction_out_of_range",
+                    provider_response_id=getattr(response, "id", None),
+                )
             validated[stage] = round(number, 2)
         total = validated["O2A"] + max(validated["FM"], validated["Prep"]) + validated["WT"] + validated["LM"]
         return {
