@@ -121,7 +121,7 @@ class TrainingPipelineTests(unittest.TestCase):
                     **common,
                 )
 
-    def test_operator_data_accepts_four_distinct_opaque_references_but_is_not_promotion_eligible(self):
+    def test_four_distinct_references_still_require_independent_review(self):
         orders, events = fixture()
         with tempfile.TemporaryDirectory() as folder:
             report = train_stage_bundle(
