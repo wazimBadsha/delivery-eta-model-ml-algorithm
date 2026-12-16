@@ -76,7 +76,40 @@ def main() -> int:
                 json=payload,
                 headers={"X-Delivery-ETA-Shadow-Token": settings.shadow_token},
             )
-            response.raise_for_status()
+            if response.is_error:
+                detail = {}
+                try:
+                    error_body = response.json()
+                    candidate_detail = error_body.get("detail", {}) if isinstance(error_body, dict) else {}
+                    if isinstance(candidate_detail, dict):
+                        allowed_fields = {
+                            "code",
+                            "provider",
+                            "provider_status_code",
+                            "provider_error_code",
+                            "provider_error_type",
+                            "provider_request_id",
+                            "provider_response_status",
+                            "provider_response_reason",
+                            "provider_response_id",
+                        }
+                        detail = {
+                            key: value
+                            for key, value in candidate_detail.items()
+                            if key in allowed_fields and value is not None
+                        }
+                except ValueError:
+                    detail = {}
+                report["http_status_code"] = response.status_code
+                if detail:
+                    report["provider_error"] = detail
+                raise RuntimeError(
+                    "FastAPI shadow comparison failed: "
+                    + json.dumps(
+                        {"http_status_code": response.status_code, "provider_error": detail},
+                        sort_keys=True,
+                    )
+                )
             body = response.json()
             if body.get("comparison_mode") != "shadow" or body.get("customer_promise_eligible") is not False:
                 raise RuntimeError("The live shadow API response violated the comparison contract.")
@@ -94,7 +127,7 @@ def main() -> int:
                 "outcome_validation": body["outcome_validation"],
             })
     except Exception as exc:
-        report["error_type"] = type(exc).__name__
+        report.setdefault("error_type", type(exc).__name__)
         output = Path("reports/openai_shadow_e2e.json")
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")

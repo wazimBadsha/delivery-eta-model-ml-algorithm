@@ -58,6 +58,8 @@ class OpenAIShadowProviderTests(unittest.TestCase):
         call = self.client.responses.calls[0]
         self.assertEqual(call["text"]["format"]["type"], "json_schema")
         self.assertTrue(call["text"]["format"]["strict"])
+        self.assertEqual(call["reasoning"], {"effort": "none"})
+        self.assertEqual(call["max_output_tokens"], 512)
         self.assertEqual(set(call["text"]["format"]["schema"]["properties"]["stage_predictions_minutes"]["required"]), set(STAGES))
 
     def test_rejects_missing_allowlisted_features_before_network_call(self):
@@ -85,26 +87,50 @@ class OpenAIShadowProviderTests(unittest.TestCase):
                 with self.assertRaises(ModelProviderError):
                     provider.predict({stage: {"zone": "urban"} for stage in STAGES})
 
-    def test_rejects_non_completed_provider_response(self):
+    def test_incomplete_response_includes_safe_reason_and_response_id(self):
+        class IncompleteResponse(FakeResponse):
+            incomplete_details = type("IncompleteDetails", (), {"reason": "max_output_tokens"})()
+
         class IncompleteResponses:
             def create(self, **kwargs):
-                return FakeResponse(prediction_json(), status="incomplete")
+                return IncompleteResponse(prediction_json(), response_id="resp_incomplete", status="incomplete")
         class IncompleteClient:
             responses = IncompleteResponses()
         provider = OpenAIShadowEtaProvider(IncompleteClient(), "configured-test-model", ("zone",))
-        with self.assertRaisesRegex(ModelProviderError, "was not completed"):
+        with self.assertRaisesRegex(ModelProviderError, "was not completed") as captured:
             provider.predict({stage: {"zone": "urban"} for stage in STAGES})
+        self.assertEqual(captured.exception.provider_response_status, "incomplete")
+        self.assertEqual(captured.exception.provider_response_reason, "max_output_tokens")
+        self.assertEqual(captured.exception.provider_response_id, "resp_incomplete")
 
-    def test_provider_errors_do_not_leak_payload(self):
+    def test_provider_http_errors_expose_only_safe_diagnostics(self):
+        class SimulatedRateLimitError(RuntimeError):
+            status_code = 429
+            code = "insufficient_quota"
+            type = "rate_limit_error"
+            request_id = "req_test_123"
+            body = {
+                "error": {
+                    "code": "insufficient_quota",
+                    "type": "rate_limit_error",
+                    "message": "private request data and credential material",
+                }
+            }
+
         class BrokenResponses:
             def create(self, **kwargs):
-                raise RuntimeError("network failure with private payload")
+                raise SimulatedRateLimitError("private request data and credential material")
         class BrokenClient:
             responses = BrokenResponses()
         provider = OpenAIShadowEtaProvider(BrokenClient(), "configured-test-model", ("zone",))
         with self.assertRaisesRegex(ModelProviderError, "request failed") as captured:
             provider.predict({stage: {"zone": "urban"} for stage in STAGES})
-        self.assertNotIn("private payload", str(captured.exception))
+        self.assertNotIn("private request data", str(captured.exception))
+        self.assertEqual(captured.exception.provider_status_code, 429)
+        self.assertEqual(captured.exception.provider_error_code, "insufficient_quota")
+        self.assertEqual(captured.exception.provider_error_type, "rate_limit_error")
+        self.assertEqual(captured.exception.provider_request_id, "req_test_123")
+        self.assertNotIn("private request data", json.dumps(captured.exception.diagnostic_fields()))
 
 if __name__ == "__main__":
     unittest.main()

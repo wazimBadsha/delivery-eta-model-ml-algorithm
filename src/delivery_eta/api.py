@@ -337,8 +337,16 @@ def compare_eta(
     try:
         local_result = local_predictor.predict(payload.stage_features)
         shadow_result = shadow_predictor.predict(payload.stage_features)
-    except ModelProviderError:
-        raise HTTPException(status_code=502, detail="The external shadow provider did not return a valid prediction.") from None
+    except ModelProviderError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "code": "external_shadow_provider_error",
+                "message": "The external shadow provider did not return a valid prediction.",
+                "provider": "openai",
+                **exc.diagnostic_fields(),
+            },
+        ) from None
     except (KeyError, TypeError, ValueError):
         raise HTTPException(status_code=422, detail="Stage feature values do not match the registered model contract.") from None
     stage_delta = {

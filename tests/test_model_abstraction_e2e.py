@@ -67,13 +67,26 @@ class ModelAbstractionApiTests(unittest.TestCase):
             provider_name = "openai_shadow"
             def predict(self, features):
                 from delivery_eta.model_providers import ModelProviderError
-                raise ModelProviderError("must not leak details")
+                raise ModelProviderError(
+                    "must not leak details",
+                    provider_status_code=429,
+                    provider_error_code="insufficient_quota",
+                    provider_error_type="rate_limit_error",
+                    provider_request_id="req_test_123",
+                )
         app.state.shadow_eta_predictor = BrokenProvider()
         response = self.client.post(
             "/api/v1/eta/compare", json=self.payload(),
             headers={"X-Delivery-ETA-Shadow-Token": "s" * 32},
         )
         self.assertEqual(response.status_code, 502)
+        body = response.json()["detail"]
+        self.assertEqual(body["code"], "external_shadow_provider_error")
+        self.assertEqual(body["provider"], "openai")
+        self.assertEqual(body["provider_status_code"], 429)
+        self.assertEqual(body["provider_error_code"], "insufficient_quota")
+        self.assertEqual(body["provider_error_type"], "rate_limit_error")
+        self.assertEqual(body["provider_request_id"], "req_test_123")
         self.assertNotIn("must not leak", response.text)
     def test_compare_rejects_excessive_feature_cardinality(self):
         payload = self.payload()
