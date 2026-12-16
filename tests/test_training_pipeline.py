@@ -123,6 +123,15 @@ class TrainingPipelineTests(unittest.TestCase):
 
     def test_four_distinct_references_still_require_independent_review(self):
         orders, events = fixture()
+        events = [
+            {
+                **event,
+                "ingested_at": (
+                    datetime.fromisoformat(event["event_time"]) + timedelta(minutes=1)
+                ).isoformat(),
+            }
+            for event in events
+        ]
         with tempfile.TemporaryDirectory() as folder:
             report = train_stage_bundle(
                 orders, events, "b" * 64, "operator-v1",
@@ -136,6 +145,48 @@ class TrainingPipelineTests(unittest.TestCase):
             self.assertEqual(report["approval_reference_count"], 4)
             self.assertEqual(report["training_readiness"], "requires_independent_data_and_model_review")
             self.assertFalse(report["promotion_eligible"])
+
+    def test_operator_training_requires_ingestion_times_and_order_created_events(self):
+        orders, events = fixture()
+        with tempfile.TemporaryDirectory() as folder:
+            options = {
+                "data_classification": "operator_approved",
+                "approval_references": ["data-owner", "privacy", "semantics", "point-in-time"],
+                "approvals_acknowledged": True,
+            }
+            with self.assertRaisesRegex(ValueError, "ingested_at on every lifecycle event"):
+                train_stage_bundle(
+                    orders, events, "b" * 64, "operator-v1",
+                    (BASE + timedelta(hours=45)).isoformat(),
+                    (BASE + timedelta(hours=75)).isoformat(),
+                    Path(folder) / "missing-ingestion.json",
+                    **options,
+                )
+
+            ingested_events = [
+                {
+                    **event,
+                    "ingested_at": (
+                        datetime.fromisoformat(event["event_time"]) + timedelta(minutes=1)
+                    ).isoformat(),
+                }
+                for event in events
+            ]
+            missing_created = [
+                event for event in ingested_events
+                if not (
+                    event["order_id"] == "order-0"
+                    and event["event_type"] == "order_created"
+                )
+            ]
+            with self.assertRaisesRegex(ValueError, "order_created event for every order"):
+                train_stage_bundle(
+                    orders, missing_created, "b" * 64, "operator-v1",
+                    (BASE + timedelta(hours=45)).isoformat(),
+                    (BASE + timedelta(hours=75)).isoformat(),
+                    Path(folder) / "missing-created.json",
+                    **options,
+                )
 
 
 if __name__ == "__main__":
