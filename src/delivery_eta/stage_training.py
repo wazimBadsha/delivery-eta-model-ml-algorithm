@@ -67,19 +67,30 @@ def _features_at(features: Mapping[str, Any], available_at: Mapping[str, Any], p
 
 
 def build_stage_datasets(orders: Sequence[Mapping[str, Any]], events: Sequence[Mapping[str, Any]]) -> dict[str, list[dict[str, Any]]]:
-    """Build O2A/FM/Prep/WT/LM labels; features are filtered at each prediction time.
+    """Build stage labels using event time and prediction-time availability separately.
 
     Required order fields: order_id, created_at, features, feature_available_at.
-    Event fields: order_id, event_type, event_time. Label events after prediction time
-    are intentionally used only as targets and never copied into features.
+    Event fields: order_id, event_type and timezone-aware event_time. When present,
+    ingested_at determines when the event became usable; synthetic fixtures may omit
+    it and use event_time as an explicit zero-latency proxy.
     """
-    by_order: dict[str, dict[str, list[datetime]]] = defaultdict(lambda: defaultdict(list))
+    by_order: dict[str, dict[str, list[tuple[datetime, datetime]]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
     for event in events:
         order_id = str(event.get("order_id", "")).strip()
         event_type = str(event.get("event_type", "")).strip()
         if not order_id or not event_type:
             raise ValueError("event rows require order_id and event_type.")
-        by_order[order_id][event_type].append(_time(event.get("event_time"), "event_time"))
+        event_time = _time(event.get("event_time"), "event_time")
+        raw_ingested_at = event.get("ingested_at")
+        available_at = (
+            event_time
+            if raw_ingested_at is None
+            else max(event_time, _time(raw_ingested_at, "ingested_at"))
+        )
+        by_order[order_id][event_type].append((event_time, available_at))
+
     datasets = {stage: [] for stage in STAGES}
     for order in orders:
         order_id = str(order.get("order_id", "")).strip()
@@ -91,11 +102,13 @@ def build_stage_datasets(orders: Sequence[Mapping[str, Any]], events: Sequence[M
             raise ValueError("an order cannot be both cancelled and delivered.")
         if "cancelled" in timeline:
             continue
-        def single(name: str) -> datetime | None:
+
+        def single(name: str) -> tuple[datetime, datetime] | None:
             values = timeline.get(name, [])
             if len(values) > 1:
                 raise ValueError(f"ambiguous duplicate lifecycle event for {name}.")
             return values[0] if values else None
+
         base = {
             "order_id": order_id,
             "created_at": created,
@@ -104,55 +117,103 @@ def build_stage_datasets(orders: Sequence[Mapping[str, Any]], events: Sequence[M
         }
         if not isinstance(base["features"], Mapping) or not isinstance(base["feature_available_at"], Mapping):
             raise ValueError("features and feature_available_at must be objects.")
-        pairs: dict[str, tuple[datetime | None, datetime | None, datetime]] = {}
+
+        pairs: dict[str, tuple[datetime, datetime, datetime, datetime]] = {}
         assigned = single("courier_assigned")
         arrived = single("courier_arrived_restaurant")
         accepted = single("restaurant_accepted")
         ready = single("food_ready")
         picked = single("order_picked_up")
         delivered = single("delivered")
-        created_event = single("order_created") or created
-        if accepted: pairs["O2A"] = (created_event, accepted, created_event)
-        if accepted and arrived: pairs["FM"] = (accepted, arrived, accepted)
-        if accepted and ready: pairs["Prep"] = (accepted, ready, accepted)
+        created_event = single("order_created") or (created, created)
+
+        if accepted:
+            pairs["O2A"] = (
+                created_event[0], accepted[0], created_event[1], accepted[1]
+            )
+        if accepted and arrived:
+            pairs["FM"] = (accepted[0], arrived[0], accepted[1], arrived[1])
+        if accepted and ready:
+            pairs["Prep"] = (accepted[0], ready[0], accepted[1], ready[1])
         if arrived and ready and picked:
-            wait_start = max(arrived, ready)
-            pairs["WT"] = (wait_start, picked, wait_start)
-        if picked and delivered: pairs["LM"] = (picked, delivered, picked)
-        for stage, (start, end, prediction_at) in pairs.items():
+            wait_start = max(arrived[0], ready[0])
+            wait_available_at = max(arrived[1], ready[1])
+            pairs["WT"] = (
+                wait_start, picked[0], wait_available_at, picked[1]
+            )
+        if picked and delivered:
+            pairs["LM"] = (picked[0], delivered[0], picked[1], delivered[1])
+
+        for stage, (start, end, prediction_at, label_available_at) in pairs.items():
             if end < start:
                 raise ValueError(f"negative target duration for stage {stage}.")
             if prediction_at < created:
                 raise ValueError("stage prediction time precedes order creation.")
-            available = _features_at(base["features"], base["feature_available_at"], prediction_at)
-            available["order_age_minutes"] = round((prediction_at - created).total_seconds() / 60, 6)
+            available = _features_at(
+                base["features"], base["feature_available_at"], prediction_at
+            )
+            available["order_age_minutes"] = round(
+                (prediction_at - created).total_seconds() / 60, 6
+            )
             datasets[stage].append({
                 "order_id": order_id,
                 "prediction_at": prediction_at.isoformat(),
+                "label_available_at": label_available_at.isoformat(),
                 "features": available,
                 "target_minutes": (end - start).total_seconds() / 60,
             })
     return datasets
 
 
-def temporal_split(examples: Sequence[Mapping[str, Any]], validation_start: str, test_start: str) -> dict[str, list[Mapping[str, Any]]]:
+def temporal_split(
+    examples: Sequence[Mapping[str, Any]],
+    validation_start: str,
+    test_start: str,
+) -> dict[str, list[Mapping[str, Any]]]:
+    """Split by prediction time and embargo labels not known at each fit cutoff.
+
+    Training labels must have arrived by validation_start. Validation labels must
+    have arrived by test_start. Examples whose target was already available at
+    prediction time are excluded because they could not represent a live prediction.
+    """
     validation_at = _time(validation_start, "validation_start")
     test_at = _time(test_start, "test_start")
     if validation_at >= test_at:
         raise ValueError("validation_start must be earlier than test_start.")
-    split = {"train": [], "validation": [], "test": []}
+
+    split: dict[str, list[Mapping[str, Any]]] = {
+        "train": [],
+        "validation": [],
+        "test": [],
+        "excluded_label_known_at_prediction": [],
+        "excluded_train_label_unavailable_at_validation_start": [],
+        "excluded_validation_label_unavailable_at_test_start": [],
+    }
     for row in examples:
         prediction_at = _time(row.get("prediction_at"), "prediction_at")
-        if prediction_at < validation_at:
-            split["train"].append(row)
+        label_available_at = _time(
+            row.get("label_available_at"), "label_available_at"
+        )
+        if label_available_at <= prediction_at:
+            split["excluded_label_known_at_prediction"].append(row)
+        elif prediction_at < validation_at:
+            if label_available_at <= validation_at:
+                split["train"].append(row)
+            else:
+                split["excluded_train_label_unavailable_at_validation_start"].append(row)
         elif prediction_at < test_at:
-            split["validation"].append(row)
+            if label_available_at <= test_at:
+                split["validation"].append(row)
+            else:
+                split["excluded_validation_label_unavailable_at_test_start"].append(row)
         else:
             split["test"].append(row)
-    if not split["train"] or not split["validation"] or not split["test"]:
-        raise ValueError("temporal split must contain train, validation and test examples.")
-    return split
 
+    if not split["train"] or not split["validation"] or not split["test"]:
+        raise ValueError(
+            "temporal split must contain train, validation and test examples after label-availability embargo."
+        )
+    return split
 
 class RidgeStageModel:
     """A serializable ridge regressor with train-only categorical vocabularies."""
