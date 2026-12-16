@@ -1,6 +1,6 @@
 # Project Status
 
-**Current state:** Phase 0 engineering foundation, public-data retrospective benchmark, and a local/container-runnable business showcase MVP are implemented. Phase 0 is **not closed**: the operator-data gate is open. The benchmark remains research evidence only; the showcase is not production ETA serving.
+**Current state:** The Phase 0 intake/audit foundation, public-data retrospective benchmark, local/container-runnable showcase, synthetic/contract implementations across the Phase 0–5 platform, and provider-neutral local/OpenAI shadow inference adapter are merged into `main`. Phase 0 is **not closed**: the real operator-data gate is open. Stage-model and provider integration tests use synthetic or fake-provider data; no production-trained model or customer promise is authorized.
 
 ## Verified completed work
 
@@ -48,7 +48,17 @@ The feature branch `feat/end-to-end-eta-platform-v1` introduces these code surfa
 - Phase 4: deterministic courier assignment and bounded two-/three-order candidate batching with pickup precedence, per-order detour, freshness and SLA checks.
 - Phase 5: checksum-bound file registry with promotion/rollback history, PSI and service health metrics, retraining decision thresholds, retry/backoff/circuit-breaker primitives, `/healthz`, `/readyz`, Docker packaging and operations runbook.
 
-PR #15 is merged in commit `78d2d2577d75593ed66df98703523a160d10949c`. Its post-merge CI run (`49675373899`) passed on Python 3.11 and 3.12: 115 unit/API tests per version, synthetic onboarding, profiler/baseline/benchmark packaging, Terraform formatting/validation and Docker build. The implemented code is classified as **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)**. This does not close real-operator onboarding or authorize production predictions. The inference route returns a point estimate and always leaves `customer_promise_eligible=false`.
+PR #15 is merged in commit `78d2d2577d75593ed66df98703523a160d10949c`. Its post-merge CI run (`49675373899`) passed on Python 3.11 and 3.12: 115 unit/API tests per version, synthetic onboarding, profiler/baseline/benchmark packaging, Terraform formatting/validation and Docker build. The implemented code is classified as **IMPLEMENTED & TESTED (SYNTHETIC/CONTRACT)**. This does not close real-operator onboarding or authorize production predictions. The local inference route returns a point estimate and always leaves `customer_promise_eligible=false`.
+
+## Provider-neutral inference and OpenAI shadow adapter (PR #17; merged)
+
+PR #17 merged into `main` as `c183c144a03462e639869a40537000af60e6a7fa`. The provider-neutral contract keeps the local five-stage model bundle as the reference implementation for `POST /api/v1/eta/predict`; the optional OpenAI Responses adapter is isolated behind `POST /api/v1/eta/compare` and a separate shadow token.
+
+The adapter requests strict JSON Schema output, validates all five stage predictions and their numeric bounds, and forwards only explicitly allowlisted coarse scalar features. External inference requires explicit feature-data approval, an OpenAI credential, a configured model and the separate endpoint token. The SDK client uses an eight-second timeout, disables automatic retries and is closed during API shutdown. Provider failures do not replace or alter the local prediction path. Both routes retain `customer_promise_eligible=false`.
+
+The manual `workflow_dispatch` workflow `.github/workflows/openai-shadow-e2e.yml` exercises the real Responses API through the FastAPI comparison route using synthetic features and a synthetic local reference model. It validates API connectivity and integration contracts only; it does not measure ETA accuracy or authorize rollout. This live workflow has **not yet been run**. It requires the `OPENAI_API_KEY` Actions secret and `DELIVERY_ETA_OPENAI_MODEL` Actions variable.
+
+**Latest main verification:** CI run [#66](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49686506939) for merge commit `c183c144a03462e639869a40537000af60e6a7fa` passed 134 unit/API tests on each of Python 3.11 and 3.12, synthetic onboarding, dataset profiler, temporal baseline, benchmark packaging, Terraform formatting/validation and Docker build.
 
 ### Live external status and blockers
 
@@ -57,7 +67,7 @@ PR #15 is merged in commit `78d2d2577d75593ed66df98703523a160d10949c`. Its post-
 - One access-list entry is `106.51.162.220/32`; no permanent unrestricted CIDR was added.
 - No approved real operator event export/manifest was found or supplied in this task. Real operator record count ingested remains zero.
 - `MONGODB_URI`, `DELIVERY_ETA_INGESTION_TOKEN`, deployment model bundle, production egress/network restrictions and routing/GPS provider credentials are not configured in a deployed runtime.
-- The file-backed registry is single-host only; it now rejects production promotion unless operator-approved data, verified snapshot, calibration, operational sign-off and four approval references are explicitly recorded. Those references still require independent verification. Monitoring and retraining decisions are primitives, not a hosted alerting/scheduler integration. Live GPS persistence, route-provider integration, model shadow deployment and fleet-scale optimization still require real provider/system integration.
+- The file-backed registry is single-host only; it now rejects production promotion unless operator-approved data, verified snapshot, calibration, operational sign-off and four approval references are explicitly recorded. Those references still require independent verification. Monitoring and retraining decisions are primitives, not a hosted alerting/scheduler integration. The OpenAI shadow adapter and comparison endpoint are implemented, but the credentialed live E2E workflow has not been run and no production shadow deployment/evaluation exists. Live GPS persistence, route-provider integration and fleet-scale optimization still require real provider/system integration.
 
 See [Phase 0–5 runbook](operations/PHASE_0_TO_5_RUNBOOK.md), [Atlas Terraform](../../terraform/atlas/README.md) and [credential rotation runbook](operations/ATLAS_CREDENTIAL_ROTATION.md).
 
@@ -87,16 +97,16 @@ The event CSV audit is a structural diagnostic only. It does not certify event s
 
 1. No representative, access-controlled operator event export and its immutable manifest have been supplied to the project or verified as available.
 2. The dedicated least-privilege Atlas application user has not been provisioned; credentials disclosed earlier must be rotated. No application runtime has connected using a restricted application identity.
-3. GitHub Actions repository/environment secrets are not configured; the available GitHub connector cannot manage the Actions secrets API.
+3. GitHub Actions repository/environment secrets are not configured for the external integration gates; the available GitHub connector cannot manage the Actions secrets API. The manual OpenAI shadow E2E workflow requires `OPENAI_API_KEY` as a secret and `DELIVERY_ETA_OPENAI_MODEL` as a variable.
 4. Manifest approval references are not an approval workflow. Data-owner, privacy, semantic and point-in-time approvals must be independently verified. The new local snapshot audit verifies bytes, row count and structural/source mappings; it does not prove authorization or the truth of those approvals.
 5. Event semantics still require operator sign-off, especially food-ready vs pickup-ready vs physical handover, reassignments, cancellations, customer-unavailable outcomes and batching.
 6. Historical feature availability, event-time/ingestion-time provenance and late-arrival/idempotency rules must be confirmed against the real operator source systems.
-7. The snapshot audit only reads a bounded local CSV; no approved durable raw-snapshot object-store workflow, scalable bulk ingestion, point-in-time feature dataset, stage-specific model, model-backed serving, online feature store, live routing/GPS integration, shadow deployment, dispatch integration or cloud deployment exists.
+7. The snapshot audit only reads a bounded local CSV; no approved durable raw-snapshot object-store workflow, scalable bulk ingestion or operator-derived point-in-time feature dataset exists. The stage-training, five-stage serving and OpenAI shadow-comparison contracts are implemented with synthetic/fake-provider validation, but no operator-trained and validated model bundle, online feature store, live routing/GPS integration, production shadow deployment, dispatch integration or cloud deployment exists.
 8. No production calibration, customer compliance, conversion lift or Bengaluru-specific traffic validation exists.
 
 ## Next milestone — Operator data onboarding and point-in-time feature foundation
 
-The snapshot-verification code path is implemented on the current feature branch, but the operator-data acceptance gate still requires a genuine export. Once one is made available through an approved channel:
+The snapshot-verification code path was merged into `main` in PR #14, but the operator-data acceptance gate still requires a genuine export. Once one is made available through an approved channel:
 
 1. Independently verify the data-owner, privacy, semantic and point-in-time approval references.
 2. Validate the immutable manifest and run `audit-intake-snapshot` against the exact local CSV; resolve checksum, row-count, column, mapping, chronology and lifecycle warnings.
