@@ -95,6 +95,48 @@ class TrainingPipelineTests(unittest.TestCase):
                     approvals_acknowledged=False,
                 )
 
+    def test_operator_data_requires_distinct_array_approval_references(self):
+        orders, events = fixture()
+        with tempfile.TemporaryDirectory() as folder:
+            common = {
+                "data_classification": "operator_approved",
+                "approvals_acknowledged": True,
+            }
+            with self.assertRaisesRegex(ValueError, "distinct"):
+                train_stage_bundle(
+                    orders, events, "b" * 64, "operator-v1",
+                    (BASE + timedelta(hours=45)).isoformat(),
+                    (BASE + timedelta(hours=75)).isoformat(),
+                    Path(folder) / "duplicate.json",
+                    approval_references=["data-owner", "privacy", "semantics", " data-owner "],
+                    **common,
+                )
+            with self.assertRaisesRegex(ValueError, "array"):
+                train_stage_bundle(
+                    orders, events, "b" * 64, "operator-v1",
+                    (BASE + timedelta(hours=45)).isoformat(),
+                    (BASE + timedelta(hours=75)).isoformat(),
+                    Path(folder) / "scalar.json",
+                    approval_references="data-owner,privacy,semantics,pit",
+                    **common,
+                )
+
+    def test_operator_data_accepts_four_distinct_opaque_references_but_is_not_promotion_eligible(self):
+        orders, events = fixture()
+        with tempfile.TemporaryDirectory() as folder:
+            report = train_stage_bundle(
+                orders, events, "b" * 64, "operator-v1",
+                (BASE + timedelta(hours=45)).isoformat(),
+                (BASE + timedelta(hours=75)).isoformat(),
+                Path(folder) / "operator-model.json",
+                data_classification="operator_approved",
+                approval_references=["data-owner", "privacy", "semantics", "point-in-time"],
+                approvals_acknowledged=True,
+            )
+            self.assertEqual(report["approval_reference_count"], 4)
+            self.assertEqual(report["training_readiness"], "requires_independent_data_and_model_review")
+            self.assertFalse(report["promotion_eligible"])
+
 
 if __name__ == "__main__":
     unittest.main()
