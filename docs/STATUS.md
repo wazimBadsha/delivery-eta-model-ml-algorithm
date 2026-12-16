@@ -88,7 +88,7 @@ Operator-approved training requires `ingested_at` on every lifecycle event and a
 
 The pull-request CI run [#76](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49689651004) passed 151 unit/API tests on each of Python 3.11 and 3.12. Post-merge CI run [#77](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49689866359) passed on the merge commit.
 
-**Latest main commit:** `84b35d9bfab0786edd50777761acc51277f7306c`.
+**Latest implementation merge (PR #21):** `84b35d9bfab0786edd50777761acc51277f7306c`.
 
 ### Live external status and blockers
 
