@@ -153,3 +153,10 @@ Set `DELIVERY_ETA_MODEL_BUNDLE_PATH` to a validated five-stage bundle before sta
 ## Dataset handling
 
 Keep raw production data outside Git. Use access-controlled storage, document licensing and provenance, minimize retained customer/courier location data and commit only safe schemas or aggregated artifacts after review.
+
+
+## Provider abstraction and OpenAI shadow comparison
+
+The ETA inference contract is provider-neutral. The local five-stage model bundle remains the reference for `POST /api/v1/eta/predict`. An optional OpenAI Responses adapter is configured only for shadow comparison at `POST /api/v1/eta/compare`; it never replaces local inference or enables a customer promise. See [OpenAI shadow model adapter](operations/OPENAI_SHADOW_MODEL.md) for the external-data allowlist, separate endpoint token, approval gate, timeout, setup and live E2E workflow.
+
+Default CI validates the provider contract using fakes and does not require OpenAI credentials. A separate manual workflow invokes the real OpenAI API using the `OPENAI_API_KEY` Actions secret and `DELIVERY_ETA_OPENAI_MODEL` Actions variable, then uploads sanitized integration evidence. The live E2E smoke uses synthetic features only and validates connectivity/integration; real-world accuracy remains blocked on operator-approved, labelled outcomes.

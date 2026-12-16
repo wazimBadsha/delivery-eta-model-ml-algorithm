@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import hmac
 import json
-import os
+import math
 from contextlib import asynccontextmanager
 from importlib.resources import files
-from typing import Annotated, Literal, Union
+from typing import Annotated, Literal, Mapping, Union
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -32,6 +32,7 @@ from .mongodb_store import (
 from .showcase import picked_up_preview, post_assignment_preview, pre_checkout_preview
 from .runtime_config import RuntimeSettings
 from .serving import EtaPredictionService
+from .model_providers import ModelProviderError
 from .stage_training import load_model_bundle
 
 Minutes = confloat(ge=0, le=360, allow_inf_nan=False)
@@ -108,6 +109,25 @@ class EtaPreviewResponse(BaseModel):
 class StagePredictionRequest(_RequestBase):
     stage_features: dict[str, dict[str, float | str]] = Field(min_length=5, max_length=5)
 
+    @field_validator("stage_features", mode="before")
+    @classmethod
+    def validate_feature_payload(cls, value: object) -> object:
+        if not isinstance(value, Mapping):
+            return value
+        for stage, features in value.items():
+            if not isinstance(features, Mapping):
+                raise ValueError(f"features for stage {stage} must be an object.")
+            for name, feature_value in features.items():
+                if not isinstance(name, str) or not name or len(name) > 64:
+                    raise ValueError("feature names must be non-empty strings up to 64 characters.")
+                if isinstance(feature_value, bool) or not isinstance(feature_value, (int, float, str)):
+                    raise ValueError(f"feature {name} must be a scalar number or string.")
+                if isinstance(feature_value, (int, float)) and not math.isfinite(float(feature_value)):
+                    raise ValueError(f"feature {name} must be finite.")
+                if isinstance(feature_value, str) and len(feature_value) > 128:
+                    raise ValueError(f"feature {name} exceeds the 128-character limit.")
+        return value
+
     @field_validator("stage_features")
     @classmethod
     def require_all_stage_feature_sets(cls, value: dict[str, dict[str, float | str]]) -> dict[str, dict[str, float | str]]:
@@ -137,56 +157,81 @@ class LifecycleEventBatchRequest(_RequestBase):
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    """Create one reusable MongoClient per API process and close it on shutdown."""
+    """Initialize optional model/database adapters and release clients on shutdown."""
     application.state.mongo_client = None
     application.state.event_store = None
     application.state.database_status = "disabled"
     application.state.ingestion_token = None
     application.state.eta_predictor = None
+    application.state.shadow_eta_predictor = None
+    application.state.shadow_token = None
+    application.state.openai_client = None
 
     runtime_settings = RuntimeSettings.from_env()
     application.state.runtime_settings = runtime_settings
+    application.state.shadow_token = runtime_settings.shadow_token
     settings = MongoSettings.from_env({
         "MONGODB_URI": runtime_settings.mongodb_uri or "",
         "MONGODB_DATABASE": runtime_settings.database,
     })
-
-    if runtime_settings.model_bundle_path:
-        with open(runtime_settings.model_bundle_path, encoding="utf-8") as handle:
-            bundle_metadata = json.load(handle)
-        models = load_model_bundle(runtime_settings.model_bundle_path)
-        application.state.eta_predictor = EtaPredictionService(
-            models,
-            str(bundle_metadata["model_version"]),
-            str(bundle_metadata["snapshot_sha256"]),
-        )
-
-    if settings is None:
-        yield
-        return
-
-    client, event_store = create_mongo_event_store(settings)
-    application.state.mongo_client = client
-    application.state.event_store = event_store
-    application.state.database_status = "connected"
-    application.state.ingestion_token = runtime_settings.ingestion_token
+    mongo_client = None
+    openai_client = None
 
     try:
+        if runtime_settings.model_bundle_path:
+            with open(runtime_settings.model_bundle_path, encoding="utf-8") as handle:
+                bundle_metadata = json.load(handle)
+            models = load_model_bundle(runtime_settings.model_bundle_path)
+            application.state.eta_predictor = EtaPredictionService(
+                models,
+                str(bundle_metadata["model_version"]),
+                str(bundle_metadata["snapshot_sha256"]),
+            )
+
+        if runtime_settings.openai_shadow_enabled:
+            from openai import OpenAI
+            from .model_providers import OpenAIShadowEtaProvider
+            openai_client = OpenAI(
+                api_key=runtime_settings.openai_api_key,
+                timeout=8.0,
+                max_retries=0,
+            )
+            application.state.openai_client = openai_client
+            application.state.shadow_eta_predictor = OpenAIShadowEtaProvider(
+                openai_client,
+                runtime_settings.openai_model or "",
+                runtime_settings.openai_feature_allowlist,
+            )
+
+        if settings is not None:
+            mongo_client, event_store = create_mongo_event_store(settings)
+            application.state.mongo_client = mongo_client
+            application.state.event_store = event_store
+            application.state.database_status = "connected"
+            application.state.ingestion_token = runtime_settings.ingestion_token
+
         yield
     finally:
-        client.close()
+        if mongo_client is not None:
+            mongo_client.close()
+        if openai_client is not None:
+            openai_client.close()
         application.state.mongo_client = None
         application.state.event_store = None
-        application.state.database_status = "disconnected"
+        application.state.database_status = "disconnected" if mongo_client is not None else "disabled"
+        application.state.ingestion_token = None
         application.state.eta_predictor = None
+        application.state.shadow_eta_predictor = None
+        application.state.shadow_token = None
+        application.state.openai_client = None
 
 
 app = FastAPI(
     title="Delivery ETA Showcase API",
     description=(
-        "A transparent stage-composition demo, read-only operational event audit and "
-        "optional authenticated event-ingestion endpoint. The API does not load a trained "
-        "model or connect to live order, courier, restaurant, GPS, dispatch or routing systems."
+        "Stage-aware ETA API with a local trained-model adapter, optional OpenAI shadow candidate, "
+        "read-only operational event audit and authenticated event ingestion. External shadow "
+        "inference is opt-in and never eligible for customer promises."
     ),
     version="0.4.0",
     docs_url="/api/docs",
@@ -198,6 +243,9 @@ app.state.event_store = None
 app.state.database_status = "disabled"
 app.state.ingestion_token = None
 app.state.eta_predictor = None
+app.state.shadow_eta_predictor = None
+app.state.shadow_token = None
+app.state.openai_client = None
 
 
 def _benchmark_summary() -> dict:
@@ -225,6 +273,7 @@ def health() -> dict[str, str | bool]:
         "status": "ok",
         "service": "delivery-eta-showcase",
         "model_status": "loaded" if getattr(app.state, "eta_predictor", None) else "not_connected",
+        "shadow_provider_status": "configured" if getattr(app.state, "shadow_eta_predictor", None) else "disabled",
         "live_data_connected": False,
         "database_status": getattr(app.state, "database_status", "disabled"),
         "event_ingestion_enabled": bool(
@@ -257,6 +306,46 @@ def predict_eta(payload: StagePredictionRequest, request: Request) -> dict:
         return predictor.predict(payload.stage_features)
     except (KeyError, TypeError, ValueError):
         raise HTTPException(status_code=422, detail="Stage feature values do not match the registered model contract.") from None
+
+
+@app.post("/api/v1/eta/compare")
+def compare_eta(
+    payload: StagePredictionRequest,
+    request: Request,
+    shadow_token: Annotated[str | None, Header(alias="X-Delivery-ETA-Shadow-Token")] = None,
+) -> dict:
+    """Compare a local reference model with an opt-in external candidate in shadow mode."""
+    local_predictor = getattr(request.app.state, "eta_predictor", None)
+    shadow_predictor = getattr(request.app.state, "shadow_eta_predictor", None)
+    expected_token = getattr(request.app.state, "shadow_token", None)
+    if local_predictor is None:
+        raise HTTPException(status_code=503, detail="A verified local five-stage model bundle is not loaded.")
+    if shadow_predictor is None or not expected_token:
+        raise HTTPException(status_code=503, detail="The optional OpenAI shadow provider is not configured.")
+    if not shadow_token or not hmac.compare_digest(shadow_token.encode("utf-8"), expected_token.encode("utf-8")):
+        raise HTTPException(status_code=401, detail="Invalid shadow inference credentials.")
+    try:
+        local_result = local_predictor.predict(payload.stage_features)
+        shadow_result = shadow_predictor.predict(payload.stage_features)
+    except ModelProviderError:
+        raise HTTPException(status_code=502, detail="The external shadow provider did not return a valid prediction.") from None
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="Stage feature values do not match the registered model contract.") from None
+    stage_delta = {
+        stage: round(float(shadow_result["stage_predictions_minutes"][stage]) - float(local_result["stage_predictions_minutes"][stage]), 2)
+        for stage in ("O2A", "FM", "Prep", "WT", "LM")
+    }
+    return {
+        "comparison_mode": "shadow",
+        "local_reference": local_result,
+        "openai_shadow_candidate": shadow_result,
+        "stage_delta_minutes": stage_delta,
+        "shadow_delta_minutes": round(float(shadow_result["eta_minutes"]) - float(local_result["eta_minutes"]), 2),
+        "outcome_validation": "not_available_without_observed_delivery_labels",
+        "customer_promise_eligible": False,
+    }
+
+
 
 
 @app.get("/api/v1/benchmark")
