@@ -1,6 +1,13 @@
 name: OpenAI Shadow Model E2E
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/openai-shadow-e2e.yml"
+      - "src/delivery_eta/api.py"
+      - "src/delivery_eta/model_providers.py"
+      - "scripts/run_openai_shadow_e2e.py"
   workflow_dispatch:
 
 permissions:
