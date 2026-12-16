@@ -1,5 +1,6 @@
 """Model-backed ETA prediction service contract."""
 from __future__ import annotations
+import re
 from typing import Any, Mapping
 from .model_contract import StageRegressor
 from .stage_training import STAGES
@@ -14,7 +15,9 @@ class EtaPredictionService:
     def __init__(self, models: Mapping[str, StageRegressor], model_version: str, snapshot_sha256: str) -> None:
         if set(models) != set(STAGES):
             raise ValueError("all five trained stage models are required.")
-        if len(snapshot_sha256) != 64:
+        if not isinstance(model_version, str) or not model_version.strip() or len(model_version) > 128:
+            raise ValueError("a valid model version is required.")
+        if not isinstance(snapshot_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", snapshot_sha256):
             raise ValueError("verified snapshot SHA-256 lineage is required.")
         self.models = dict(models)
         self.model_version = model_version
