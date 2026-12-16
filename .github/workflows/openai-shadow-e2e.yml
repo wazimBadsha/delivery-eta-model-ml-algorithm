@@ -1,0 +1,49 @@
+name: OpenAI Shadow Model E2E
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openai-shadow-e2e
+  cancel-in-progress: false
+
+jobs:
+  live-provider:
+    name: Live OpenAI adapter and API end-to-end smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      DELIVERY_ETA_OPENAI_MODEL: ${{ vars.DELIVERY_ETA_OPENAI_MODEL }}
+      DELIVERY_ETA_OPENAI_SHADOW_ENABLED: "true"
+      DELIVERY_ETA_OPENAI_DATA_APPROVED: "true"
+      DELIVERY_ETA_OPENAI_FEATURE_ALLOWLIST: "order_hour,distance_km,zone"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Require live provider credentials
+        run: |
+          test -n "$OPENAI_API_KEY" || { echo "::error::Configure the OPENAI_API_KEY Actions secret."; exit 1; }
+          test -n "$DELIVERY_ETA_OPENAI_MODEL" || { echo "::error::Configure the DELIVERY_ETA_OPENAI_MODEL Actions variable."; exit 1; }
+      - name: Install application and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[app,test]"
+      - name: Exercise the live provider through the FastAPI comparison route
+        run: python scripts/run_openai_shadow_e2e.py
+      - name: Upload sanitized live integration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openai-shadow-e2e-${{ github.run_id }}
+          path: reports/openai_shadow_e2e.json
+          if-no-files-found: warn
+          retention-days: 30

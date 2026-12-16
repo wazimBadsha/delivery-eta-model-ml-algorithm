@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "delivery-eta-model"
-version = "0.4.0"
+version = "0.5.0"
 description = "A reproducible delivery ETA toolkit with an authenticated operational event-ingestion foundation."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -18,6 +18,7 @@ app = [
     "pydantic>=2.9,<3",
     "uvicorn>=0.30,<1",
     "pymongo>=4.10,<5",
+    "openai>=2,<3",
 ]
 test = [
     "httpx>=0.27,<1",

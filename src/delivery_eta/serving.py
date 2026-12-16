@@ -1,18 +1,17 @@
 """Model-backed ETA prediction service contract."""
 from __future__ import annotations
-
 from typing import Any, Mapping
-
-from .stage_training import STAGES, RidgeStageModel
-
+from .model_contract import StageRegressor
+from .stage_training import STAGES
 
 class ModelUnavailableError(RuntimeError):
     pass
 
-
 class EtaPredictionService:
-    def __init__(self, models: Mapping[str, RidgeStageModel], model_version: str,
-                 snapshot_sha256: str) -> None:
+    """Local five-stage bundle adapter implementing the provider-neutral contract."""
+    provider_name = "local_stage_bundle"
+
+    def __init__(self, models: Mapping[str, StageRegressor], model_version: str, snapshot_sha256: str) -> None:
         if set(models) != set(STAGES):
             raise ValueError("all five trained stage models are required.")
         if len(snapshot_sha256) != 64:
@@ -26,8 +25,13 @@ class EtaPredictionService:
             raise ValueError("stage_features must contain exactly O2A, FM, Prep, WT and LM.")
         stages = {stage: round(self.models[stage].predict(stage_features[stage]), 2) for stage in STAGES}
         total = stages["O2A"] + max(stages["FM"], stages["Prep"]) + stages["WT"] + stages["LM"]
-        return {"model_version": self.model_version, "snapshot_sha256": self.snapshot_sha256,
-                "stage_predictions_minutes": stages, "eta_minutes": round(total, 2),
-                "prediction_type": "model_point_estimate",
-                "customer_promise_eligible": False,
-                "reason": "probabilistic_calibration_and_operator_acceptance_required"}
+        return {
+            "provider": self.provider_name,
+            "model_version": self.model_version,
+            "snapshot_sha256": self.snapshot_sha256,
+            "stage_predictions_minutes": stages,
+            "eta_minutes": round(total, 2),
+            "prediction_type": "model_point_estimate",
+            "customer_promise_eligible": False,
+            "reason": "probabilistic_calibration_and_operator_acceptance_required",
+        }
