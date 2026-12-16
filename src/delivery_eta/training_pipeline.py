@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Sequence as RuntimeSequence
 import math
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -90,10 +91,18 @@ def train_stage_bundle(
     if data_classification not in {"synthetic_contract_only", "operator_approved"}:
         raise ValueError("unsupported data_classification.")
     if data_classification == "operator_approved":
-        if not approvals_acknowledged or len(approval_references) < 4:
-            raise ValueError("operator training requires explicit acknowledgement and four approval references.")
+        if not approvals_acknowledged:
+            raise ValueError("operator training requires explicit acknowledgement.")
+        if isinstance(approval_references, (str, bytes)) or not isinstance(approval_references, RuntimeSequence):
+            raise ValueError("approval references must be supplied as an array of opaque identifiers.")
+        if len(approval_references) < 4:
+            raise ValueError("operator training requires at least four approval references.")
         if any(not isinstance(ref, str) or not ref.strip() for ref in approval_references):
             raise ValueError("approval references must be non-empty opaque identifiers.")
+        normalized_references = tuple(ref.strip() for ref in approval_references)
+        if len(normalized_references) != len(set(normalized_references)):
+            raise ValueError("operator approval references must be distinct.")
+        approval_references = normalized_references
     datasets = build_stage_datasets(orders, events)
     lifecycle_coverage = _lifecycle_coverage(orders, events, datasets)
     splits: dict[str, dict[str, list[Mapping[str, Any]]]] = {}
