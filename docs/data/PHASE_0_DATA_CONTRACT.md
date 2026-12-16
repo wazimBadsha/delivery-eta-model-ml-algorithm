@@ -116,6 +116,8 @@ Do not log raw customer addresses or full GPS trajectories in the prediction aud
 6. Training rows must be reproducible from a versioned source snapshot and feature-logic version.
 7. Missing, duplicate, repeated and out-of-order lifecycle events must be surfaced, not silently coerced into labels.
 8. Delivered, cancelled and censored orders must be treated explicitly; never silently discard them without recording selection policy.
+9. Stage prediction timestamps must reflect when the triggering event became available (`max(event_time, ingested_at))); the WT trigger is available only after both courier-arrival and food-ready events are ingested.
+10. Training labels must not enter a fit window until the target event's ingestion time is available at that cutoff. Embargo labels arriving after validation/test fit cutoffs, and exclude any label already known at its prediction time.
 
 ## 6. Audit output and limitations
 
