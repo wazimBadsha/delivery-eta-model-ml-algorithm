@@ -68,3 +68,21 @@ A production validation still requires:
 8. Independent operator SLA, privacy and production release approval.
 
 The current public Zomato benchmark remains retrospective research evidence. It does not provide independently labelled five-stage targets or current operator telemetry required to close these gates.
+
+## Recorded UAT outcome and rerun acceptance gate
+
+The latest recorded credentialed UAT attempt on 2026-12-16 is [OpenAI Shadow Model E2E run #2](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49695751965). The workflow completed its setup, credential-presence checks and dependency installation, then reached the OpenAI provider. The provider returned HTTP 429 with `insufficient_quota` / `credit_balance_exhausted`; the API comparison endpoint returned HTTP 502. The workflow correctly failed rather than treating a provider quota failure as a successful integration test. No live prediction was obtained.
+
+The repository CI run [#90](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49700364622) subsequently passed on main commit `4469e2290759770b0dd4e6c252d3621d7edcf1a3`. That is repository software validation only; it does not supersede the failed live provider smoke.
+
+### Rerun acceptance criteria
+
+Do not rerun the credentialed workflow merely to repeat a known quota failure. After the OpenAI project owner confirms usable API credits and the intended model is enabled for the same project, manually dispatch `.github/workflows/openai-shadow-e2e.yml`. Accept the live integration gate only when all of the following are true:
+
+- The workflow reaches the Responses API and completes with HTTP success.
+- The FastAPI `/api/v1/eta/compare` response passes the strict five-stage schema and shadow-mode assertions.
+- The local reference result remains unchanged and the OpenAI candidate remains `calibrated=false` and `customer_promise_eligible=false`.
+- Sanitized evidence records the workflow run, model identifier, response identifier and synthetic-only test-data scope; it contains no API key, prompt secrets or raw customer/operator data.
+- The result is described only as live provider connectivity and API contract evidence, never as real-world ETA accuracy.
+
+If the rerun fails for quota, model access or provider availability, preserve the failed run and its sanitized diagnostics; do not convert the workflow to a green result or silently skip the provider call. Real-world model validation remains a separate gate requiring representative, approved operator outcomes and disjoint chronological evaluation.
