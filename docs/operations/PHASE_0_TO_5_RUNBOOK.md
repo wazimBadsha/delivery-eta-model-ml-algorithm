@@ -42,7 +42,7 @@ Input JSON must contain:
 - `snapshot_sha256`: the checksum of the verified source snapshot.
 - `orders`: one order row per order with `order_id`, `created_at`, `features`, and a matching `feature_available_at` timestamp for every feature.
 - `events`: canonical lifecycle events with `order_id`, `event_type`, and timezone-aware `event_time`.
-- `data_classification`: `synthetic_contract_only` or `operator_approved`. For operator data, include the four independently verified opaque approval references.
+- `data_classification`: `synthetic_contract_only` or `operator_approved`. For operator data, include at least four distinct, independently verified opaque approval references.
 
 Train, evaluate and write all five stage regressors:
 
