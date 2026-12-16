@@ -7,7 +7,70 @@ from typing import Any, Mapping, Protocol
 from .stage_training import STAGES
 
 class ModelProviderError(RuntimeError):
-    """A model provider could not return a valid prediction."""
+    """A provider failure with bounded, non-sensitive diagnostics."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        provider_status_code: int | None = None,
+        provider_error_code: str | None = None,
+        provider_error_type: str | None = None,
+        provider_request_id: str | None = None,
+        provider_response_status: str | None = None,
+        provider_response_reason: str | None = None,
+        provider_response_id: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.provider_status_code = (
+            provider_status_code
+            if isinstance(provider_status_code, int)
+            and not isinstance(provider_status_code, bool)
+            and 100 <= provider_status_code <= 599
+            else None
+        )
+        self.provider_error_code = _safe_diagnostic_token(provider_error_code)
+        self.provider_error_type = _safe_diagnostic_token(provider_error_type)
+        self.provider_request_id = _safe_diagnostic_token(provider_request_id)
+        self.provider_response_status = _safe_diagnostic_token(provider_response_status)
+        self.provider_response_reason = _safe_diagnostic_token(provider_response_reason)
+        self.provider_response_id = _safe_diagnostic_token(provider_response_id)
+
+    def diagnostic_fields(self) -> dict[str, Any]:
+        """Return only safe identifiers/status metadata; never return provider messages or bodies."""
+        fields = {
+            "provider_status_code": self.provider_status_code,
+            "provider_error_code": self.provider_error_code,
+            "provider_error_type": self.provider_error_type,
+            "provider_request_id": self.provider_request_id,
+            "provider_response_status": self.provider_response_status,
+            "provider_response_reason": self.provider_response_reason,
+            "provider_response_id": self.provider_response_id,
+        }
+        return {name: value for name, value in fields.items() if value is not None}
+
+
+_DIAGNOSTIC_TOKEN = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+
+
+def _safe_diagnostic_token(value: Any) -> str | None:
+    if isinstance(value, str) and _DIAGNOSTIC_TOKEN.fullmatch(value):
+        return value
+    return None
+
+
+def _provider_failure_metadata(error: Exception) -> dict[str, Any]:
+    """Extract status and trace metadata while excluding untrusted error messages/bodies."""
+    body = getattr(error, "body", None)
+    details = body.get("error", body) if isinstance(body, Mapping) else {}
+    if not isinstance(details, Mapping):
+        details = {}
+    return {
+        "provider_status_code": getattr(error, "status_code", None),
+        "provider_error_code": details.get("code") or getattr(error, "code", None),
+        "provider_error_type": details.get("type") or getattr(error, "type", None) or type(error).__name__,
+        "provider_request_id": getattr(error, "request_id", None),
+    }
 
 class _ResponsesResource(Protocol):
     def create(self, **kwargs: Any) -> Any: ...
@@ -91,19 +154,41 @@ class OpenAIShadowEtaProvider:
                     {"role": "user", "content": request_input},
                 ],
                 text={"format": {"type": "json_schema", "name": "eta_stage_predictions", "strict": True, "schema": _STAGE_SCHEMA}},
-                max_output_tokens=160,
+                reasoning={"effort": "none"},
+                max_output_tokens=512,
             )
-        except Exception:
-            raise ModelProviderError("OpenAI shadow inference request failed.") from None
-        if getattr(response, "status", "completed") != "completed":
-            raise ModelProviderError("OpenAI shadow response was not completed.")
+        except Exception as exc:
+            raise ModelProviderError(
+                "OpenAI shadow inference request failed.",
+                **_provider_failure_metadata(exc),
+            ) from None
+        response_status = getattr(response, "status", "completed")
+        if response_status != "completed":
+            incomplete_details = getattr(response, "incomplete_details", None)
+            raise ModelProviderError(
+                "OpenAI shadow response was not completed.",
+                provider_error_type="incomplete_response",
+                provider_response_status=response_status,
+                provider_response_reason=getattr(incomplete_details, "reason", None),
+                provider_response_id=getattr(response, "id", None),
+            )
         output_text = getattr(response, "output_text", None)
         if not isinstance(output_text, str) or not output_text.strip():
-            raise ModelProviderError("OpenAI shadow response was empty or incomplete.")
+            raise ModelProviderError(
+                "OpenAI shadow response was empty or incomplete.",
+                provider_error_type="invalid_response",
+                provider_error_code="empty_output",
+                provider_response_id=getattr(response, "id", None),
+            )
         try:
             predictions = json.loads(output_text)["stage_predictions_minutes"]
         except (json.JSONDecodeError, KeyError, TypeError):
-            raise ModelProviderError("OpenAI shadow response did not match the prediction contract.") from None
+            raise ModelProviderError(
+                "OpenAI shadow response did not match the prediction contract.",
+                provider_error_type="invalid_response",
+                provider_error_code="invalid_json_schema",
+                provider_response_id=getattr(response, "id", None),
+            ) from None
         if not isinstance(predictions, dict) or set(predictions) != set(STAGES):
             raise ModelProviderError("OpenAI shadow response omitted or added stage predictions.")
         validated: dict[str, float] = {}
