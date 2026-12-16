@@ -106,6 +106,25 @@ def train_stage_bundle(
         if len(normalized_references) != len(set(normalized_references)):
             raise ValueError("operator approval references must be distinct.")
         approval_references = normalized_references
+        if any(
+            not isinstance(event, Mapping) or event.get("ingested_at") is None
+            for event in events
+        ):
+            raise ValueError(
+                "operator-approved training requires ingested_at on every lifecycle event "
+                "for label-availability-aware temporal validation."
+            )
+        order_ids = {str(order.get("order_id", "")).strip() for order in orders}
+        order_created_ids = {
+            str(event.get("order_id", "")).strip()
+            for event in events
+            if isinstance(event, Mapping)
+            and str(event.get("event_type", "")).strip() == "order_created"
+        }
+        if order_ids - order_created_ids:
+            raise ValueError(
+                "operator-approved training requires an ingested order_created event for every order."
+            )
     datasets = build_stage_datasets(orders, events)
     lifecycle_coverage = _lifecycle_coverage(orders, events, datasets)
     splits: dict[str, dict[str, list[Mapping[str, Any]]]] = {}
@@ -124,6 +143,13 @@ def train_stage_bundle(
         "promotion_eligible": False,
         "approval_reference_count": len(approval_references),
         "lifecycle_coverage": lifecycle_coverage,
+        "temporal_split_policy": {
+            "prediction_time": "max(event_time, ingested_at) of stage trigger; WT waits for both trigger events",
+            "label_availability": "max(target event_time, ingested_at); synthetic events without ingested_at use event_time",
+            "training_cutoff": "label_available_at <= validation_start",
+            "validation_cutoff": "label_available_at <= test_start",
+            "preknown_labels": "excluded when label_available_at <= prediction_at",
+        },
         "stage_metrics": {},
     }
     for stage in STAGES:
@@ -136,7 +162,15 @@ def train_stage_bundle(
             split_report[split_name] = regression_metrics(actual, predicted)
         report["stage_metrics"][stage] = {
             "training_support": model.support,
-            "split_support": {name: len(splits[stage][name]) for name in ("train", "validation", "test")},
+            "split_support": {
+                name: len(splits[stage][name])
+                for name in (
+                    "train", "validation", "test",
+                    "excluded_label_known_at_prediction",
+                    "excluded_train_label_unavailable_at_validation_start",
+                    "excluded_validation_label_unavailable_at_test_start",
+                )
+            },
             "metrics": split_report,
         }
     bundle = save_model_bundle(models, str(artifact_path), snapshot_sha256, model_version)
