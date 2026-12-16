@@ -55,7 +55,7 @@ delivery-eta-train /secure/datasets/point-in-time.json \
   --report artifacts/reports/stage-v1.json
 ```
 
-Each stage is trained separately with a ridge regression model, using only features whose availability timestamp is no later than that stage's prediction time. Splits are chronological and non-overlapping. Metrics include MAE, RMSE, MAPE and signed bias on train, validation and test. The artifact is bound to the source snapshot SHA-256.
+Each stage is trained separately with a ridge regression model, using only features whose availability timestamp is no later than that stage's prediction time. Splits are chronological and non-overlapping. Metrics include MAE, RMSE, MAPE and signed bias on train, validation and test. The artifact is bound to the source snapshot SHA-256. Runtime loading performs a bounded single read and rejects duplicate JSON keys, non-finite constants, invalid lineage metadata, inconsistent feature partitions/scaling metadata and malformed coefficient vectors before serving starts.
 
 The end-to-end total composes to `O2A + max(FM, Prep) + WT + LM`, where O2A is order creation to restaurant acceptance, FM is acceptance to courier arrival (including assignment delay), Prep is acceptance to food-ready, WT is wait after both arrival and ready until pickup, and LM is pickup to delivery. A model loaded by `DELIVERY_ETA_MODEL_BUNDLE_PATH` enables `POST /api/v1/eta/predict`. The response is a model point estimate, not a calibrated customer promise. `/readyz` returns ready only when a model bundle is loaded and any required database is connected.
 

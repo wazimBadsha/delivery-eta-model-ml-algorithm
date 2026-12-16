@@ -33,11 +33,13 @@ from .showcase import picked_up_preview, post_assignment_preview, pre_checkout_p
 from .runtime_config import RuntimeSettings
 from .serving import EtaPredictionService
 from .model_providers import ModelProviderError
-from .stage_training import load_model_bundle
+from .stage_training import load_model_bundle_document
 
 Minutes = confloat(ge=0, le=360, allow_inf_nan=False)
 MAX_EVENT_UPLOAD_BYTES = 5 * 1024 * 1024
 MAX_INGESTION_BATCH_EVENTS = 500
+MAX_STAGE_FEATURES = 512
+MAX_ABSOLUTE_NUMERIC_FEATURE = 1_000_000_000
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
 IdentifierText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=256)
@@ -117,13 +119,23 @@ class StagePredictionRequest(_RequestBase):
         for stage, features in value.items():
             if not isinstance(features, Mapping):
                 raise ValueError(f"features for stage {stage} must be an object.")
+            if len(features) > MAX_STAGE_FEATURES:
+                raise ValueError(f"stage {stage} exceeds the {MAX_STAGE_FEATURES}-feature limit.")
             for name, feature_value in features.items():
                 if not isinstance(name, str) or not name or len(name) > 64:
                     raise ValueError("feature names must be non-empty strings up to 64 characters.")
                 if isinstance(feature_value, bool) or not isinstance(feature_value, (int, float, str)):
                     raise ValueError(f"feature {name} must be a scalar number or string.")
-                if isinstance(feature_value, (int, float)) and not math.isfinite(float(feature_value)):
-                    raise ValueError(f"feature {name} must be finite.")
+                if isinstance(feature_value, (int, float)):
+                    try:
+                        numeric_value = float(feature_value)
+                    except (OverflowError, ValueError):
+                        raise ValueError(f"feature {name} must be finite and bounded.") from None
+                    if (
+                        not math.isfinite(numeric_value)
+                        or abs(numeric_value) > MAX_ABSOLUTE_NUMERIC_FEATURE
+                    ):
+                        raise ValueError(f"feature {name} must be finite and within the supported range.")
                 if isinstance(feature_value, str) and len(feature_value) > 128:
                     raise ValueError(f"feature {name} exceeds the 128-character limit.")
         return value
@@ -179,13 +191,11 @@ async def lifespan(application: FastAPI):
 
     try:
         if runtime_settings.model_bundle_path:
-            with open(runtime_settings.model_bundle_path, encoding="utf-8") as handle:
-                bundle_metadata = json.load(handle)
-            models = load_model_bundle(runtime_settings.model_bundle_path)
+            bundle_metadata, models = load_model_bundle_document(runtime_settings.model_bundle_path)
             application.state.eta_predictor = EtaPredictionService(
                 models,
-                str(bundle_metadata["model_version"]),
-                str(bundle_metadata["snapshot_sha256"]),
+                bundle_metadata["model_version"],
+                bundle_metadata["snapshot_sha256"],
             )
 
         if runtime_settings.openai_shadow_enabled:

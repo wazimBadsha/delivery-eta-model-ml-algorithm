@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
@@ -229,15 +230,93 @@ class RidgeStageModel:
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "RidgeStageModel":
+        required = {
+            "kind", "feature_names", "numeric", "categories", "means",
+            "scales", "coefficients", "support", "ridge",
+        }
+        if not isinstance(value, Mapping) or set(value) != required:
+            raise ValueError("invalid serialized stage model fields.")
         if value.get("kind") != "ridge_linear_v1":
             raise ValueError("unsupported stage model kind.")
-        model = cls(list(value["feature_names"]), list(value["numeric"]), dict(value["categories"]),
-                    dict(value["means"]), dict(value["scales"]), list(value["coefficients"]),
-                    int(value["support"]), float(value["ridge"]))
-        expected = 1 + len(model.numeric) + sum(len(levels) for levels in model.categories.values())
-        if len(model.coefficients) != expected or model.support < 3:
-            raise ValueError("invalid serialized stage model.")
-        return model
+
+        feature_names = value["feature_names"]
+        numeric = value["numeric"]
+        categories = value["categories"]
+        if (
+            not isinstance(feature_names, list)
+            or any(not isinstance(name, str) or not name or len(name) > 64 for name in feature_names)
+            or len(feature_names) != len(set(feature_names))
+        ):
+            raise ValueError("invalid serialized feature names.")
+        if (
+            not isinstance(numeric, list)
+            or any(not isinstance(name, str) for name in numeric)
+            or len(numeric) != len(set(numeric))
+        ):
+            raise ValueError("invalid serialized numeric feature names.")
+        if not isinstance(categories, Mapping):
+            raise ValueError("invalid serialized categorical features.")
+
+        numeric_names = set(numeric)
+        category_names = set(categories)
+        if numeric_names & category_names or numeric_names | category_names != set(feature_names):
+            raise ValueError("serialized feature types do not match feature_names.")
+
+        def finite_number(raw: Any, field_name: str) -> float:
+            if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+                raise ValueError(f"serialized {field_name} must be numeric.")
+            try:
+                number = float(raw)
+            except (OverflowError, ValueError):
+                raise ValueError(f"serialized {field_name} must be finite.") from None
+            if not math.isfinite(number):
+                raise ValueError(f"serialized {field_name} must be finite.")
+            return number
+
+        means = value["means"]
+        scales = value["scales"]
+        if not isinstance(means, Mapping) or not isinstance(scales, Mapping):
+            raise ValueError("invalid serialized numeric scaling metadata.")
+        if set(means) != numeric_names or set(scales) != numeric_names:
+            raise ValueError("serialized numeric scaling keys do not match numeric features.")
+
+        validated_categories: dict[str, list[str]] = {}
+        for name, levels in categories.items():
+            if (
+                not isinstance(name, str)
+                or not isinstance(levels, list)
+                or not levels
+                or any(not isinstance(level, str) for level in levels)
+                or len(levels) != len(set(levels))
+            ):
+                raise ValueError("invalid serialized categorical levels.")
+            validated_categories[name] = list(levels)
+
+        validated_means = {name: finite_number(means[name], "feature mean") for name in numeric}
+        validated_scales = {name: finite_number(scales[name], "feature scale") for name in numeric}
+        if any(scale <= 0 for scale in validated_scales.values()):
+            raise ValueError("serialized feature scales must be positive.")
+
+        coefficients = value["coefficients"]
+        if not isinstance(coefficients, list):
+            raise ValueError("serialized coefficients must be an array.")
+        validated_coefficients = [
+            finite_number(coefficient, "coefficient") for coefficient in coefficients
+        ]
+        expected = 1 + len(numeric) + sum(len(levels) for levels in validated_categories.values())
+        support = value["support"]
+        if isinstance(support, bool) or not isinstance(support, int) or support < 3:
+            raise ValueError("serialized model support must be an integer of at least three.")
+        ridge = finite_number(value["ridge"], "ridge penalty")
+        if ridge < 0:
+            raise ValueError("serialized ridge penalty must be non-negative.")
+        if len(validated_coefficients) != expected:
+            raise ValueError("serialized coefficient count does not match the feature schema.")
+
+        return cls(
+            list(feature_names), list(numeric), validated_categories,
+            validated_means, validated_scales, validated_coefficients, support, ridge,
+        )
 
 
 def train_stage_models(datasets: Mapping[str, Sequence[Mapping[str, Any]]], ridge: float = 1e-3) -> dict[str, RidgeStageModel]:
@@ -252,21 +331,87 @@ def train_stage_models(datasets: Mapping[str, Sequence[Mapping[str, Any]]], ridg
 
 def save_model_bundle(models: Mapping[str, RidgeStageModel], output: str, snapshot_sha256: str,
                       version: str) -> dict[str, Any]:
-    if len(snapshot_sha256) != 64 or any(c not in "0123456789abcdef" for c in snapshot_sha256):
+    if len(snapshot_sha256) != 64 or not re.fullmatch(r"[0-9a-f]{64}", snapshot_sha256):
         raise ValueError("snapshot_sha256 must be a lowercase SHA-256 digest.")
+    if not isinstance(version, str) or not version.strip() or len(version) > 128:
+        raise ValueError("model version must be a non-empty string up to 128 characters.")
     if set(models) != set(STAGES):
         raise ValueError("model bundle must contain all five stages.")
-    bundle = {"bundle_version": "1.0", "model_version": version, "snapshot_sha256": snapshot_sha256,
-              "models": {stage: models[stage].to_dict() for stage in STAGES}}
+    serialized_models: dict[str, dict[str, Any]] = {}
+    for stage in STAGES:
+        model = models[stage]
+        if not isinstance(model, RidgeStageModel):
+            raise ValueError(f"model for stage {stage} is not a supported ridge model.")
+        serialized = model.to_dict()
+        RidgeStageModel.from_dict(serialized)
+        serialized_models[stage] = serialized
+    bundle = {
+        "bundle_version": "1.0",
+        "model_version": version,
+        "snapshot_sha256": snapshot_sha256,
+        "models": serialized_models,
+    }
     with open(output, "w", encoding="utf-8") as handle:
         json.dump(bundle, handle, sort_keys=True, separators=(",", ":"), allow_nan=False)
         handle.write("\n")
     return bundle
 
 
+MAX_MODEL_BUNDLE_BYTES = 64 * 1024 * 1024
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("model bundle contains duplicate JSON keys.")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"model bundle contains unsupported numeric constant: {value}.")
+
+
+def load_model_bundle_document(source: str) -> tuple[dict[str, str], dict[str, RidgeStageModel]]:
+    """Load one bounded, strictly validated model-bundle document and its stage models."""
+    try:
+        with open(source, "rb") as handle:
+            content = handle.read(MAX_MODEL_BUNDLE_BYTES + 1)
+    except OSError:
+        raise ValueError("model bundle is unavailable.") from None
+    if len(content) > MAX_MODEL_BUNDLE_BYTES:
+        raise ValueError("model bundle exceeds the 64 MiB limit.")
+
+    try:
+        value = json.loads(
+            content.decode("utf-8"),
+            object_pairs_hook=_unique_json_object,
+            parse_constant=_reject_json_constant,
+        )
+    except (UnicodeError, json.JSONDecodeError, RecursionError, ValueError):
+        raise ValueError("model bundle must be valid UTF-8 JSON without duplicate keys or non-finite constants.") from None
+
+    required = {"bundle_version", "model_version", "snapshot_sha256", "models"}
+    if not isinstance(value, dict) or set(value) != required:
+        raise ValueError("invalid model bundle fields.")
+    if value["bundle_version"] != "1.0":
+        raise ValueError("unsupported model bundle version.")
+    model_version = value["model_version"]
+    snapshot_sha256 = value["snapshot_sha256"]
+    if not isinstance(model_version, str) or not model_version.strip() or len(model_version) > 128:
+        raise ValueError("model bundle version metadata is invalid.")
+    if not isinstance(snapshot_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", snapshot_sha256):
+        raise ValueError("model bundle snapshot lineage is invalid.")
+
+    model_values = value["models"]
+    if not isinstance(model_values, dict) or set(model_values) != set(STAGES):
+        raise ValueError("model bundle must contain exactly the five required stages.")
+    models = {stage: RidgeStageModel.from_dict(model_values[stage]) for stage in STAGES}
+    metadata = {"model_version": model_version, "snapshot_sha256": snapshot_sha256}
+    return metadata, models
+
+
 def load_model_bundle(source: str) -> dict[str, RidgeStageModel]:
-    with open(source, encoding="utf-8") as handle:
-        value = json.load(handle)
-    if value.get("bundle_version") != "1.0" or set(value.get("models", {})) != set(STAGES):
-        raise ValueError("invalid model bundle.")
-    return {stage: RidgeStageModel.from_dict(value["models"][stage]) for stage in STAGES}
+    """Backward-compatible stage-model loader with strict bundle validation."""
+    return load_model_bundle_document(source)[1]

@@ -75,6 +75,38 @@ class ModelAbstractionApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 502)
         self.assertNotIn("must not leak", response.text)
+    def test_compare_rejects_excessive_feature_cardinality(self):
+        payload = self.payload()
+        payload["stage_features"]["O2A"] = {
+            f"feature_{index}": index for index in range(513)
+        }
+        response = self.client.post(
+            "/api/v1/eta/compare",
+            json=payload,
+            headers={"X-Delivery-ETA-Shadow-Token": "s" * 32},
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_compare_rejects_extreme_numeric_features_without_overflowing(self):
+        payload = self.payload()
+        payload["stage_features"]["O2A"]["distance_km"] = 10 ** 400
+        response = self.client.post(
+            "/api/v1/eta/compare",
+            json=payload,
+            headers={"X-Delivery-ETA-Shadow-Token": "s" * 32},
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_compare_rejects_numeric_features_outside_supported_range(self):
+        payload = self.payload()
+        payload["stage_features"]["O2A"]["distance_km"] = 1_000_000_001
+        response = self.client.post(
+            "/api/v1/eta/compare",
+            json=payload,
+            headers={"X-Delivery-ETA-Shadow-Token": "s" * 32},
+        )
+        self.assertEqual(response.status_code, 422)
+
 
 if __name__ == "__main__":
     unittest.main()
