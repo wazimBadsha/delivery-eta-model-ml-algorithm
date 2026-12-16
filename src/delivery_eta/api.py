@@ -119,13 +119,13 @@ class StagePredictionRequest(_RequestBase):
         for stage, features in value.items():
             if not isinstance(features, Mapping):
                 raise ValueError(f"features for stage {stage} must be an object.")
+            if len(features) > MAX_STAGE_FEATURES:
+                raise ValueError(f"stage {stage} exceeds the {MAX_STAGE_FEATURES}-feature limit.")
             for name, feature_value in features.items():
                 if not isinstance(name, str) or not name or len(name) > 64:
                     raise ValueError("feature names must be non-empty strings up to 64 characters.")
                 if isinstance(feature_value, bool) or not isinstance(feature_value, (int, float, str)):
                     raise ValueError(f"feature {name} must be a scalar number or string.")
-                if len(features) > MAX_STAGE_FEATURES:
-                    raise ValueError(f"stage {stage} exceeds the {MAX_STAGE_FEATURES}-feature limit.")
                 if isinstance(feature_value, (int, float)):
                     try:
                         numeric_value = float(feature_value)
