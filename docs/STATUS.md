@@ -1,6 +1,6 @@
 # Project Status
 
-**Current state:** The Phase 0 intake/audit foundation, public-data retrospective benchmark, local/container-runnable showcase, synthetic/contract implementations across the Phase 0–5 platform, and provider-neutral local/OpenAI shadow inference adapter are merged into `main`. Phase 0 is **not closed**: the real operator-data gate is open. Stage-model and provider integration tests use synthetic or fake-provider data; no production-trained model or customer promise is authorized.
+**Current state:** The Phase 0 intake/audit foundation, public-data retrospective benchmark, local/container-runnable showcase, synthetic/contract implementations across the Phase 0–5 platform, provider-neutral local/OpenAI shadow inference adapter, runtime model-artifact hardening and label-availability-aware temporal validation are merged into `main`. Phase 0 is **not closed**: the real operator-data gate is open. Stage-model and provider integration tests use synthetic or fake-provider data; no production-trained model or customer promise is authorized.
 
 ## Verified completed work
 
@@ -12,6 +12,8 @@
 - P75/P80 LightGBM quantile experiment completed with a disjoint later calibration window.
 - Sanitized reports, data profile, metrics, slice diagnostics, feature importance and checksum committed under `reports/public_dataset_benchmark/`.
 - A responsive showcase UI, illustrative stage calculator, read-only benchmark endpoint, read-only operational-event CSV audit, synthetic-only walkthrough, operator intake-manifest validator, and Docker packaging are implemented.
+- Stage-model artifacts are strictly validated at runtime; inference payload size/range checks and operator approval-reference shape checks are in place.
+- Stage training separates source milestone time from event availability time and embargoes labels not yet available at the temporal fit cutoffs.
 
 
 ## MongoDB operational data foundation v1 (PR #12; merged and CI verified)
@@ -39,7 +41,7 @@ The merged implementation performs local manifest-bound checksum and row-count v
 
 ## Phase 0–5 engineering implementation (PR #15; CI verified on Python 3.11 and 3.12)
 
-The feature branch `feat/end-to-end-eta-platform-v1` introduces these code surfaces:
+Merged PR #15 introduced these code surfaces:
 
 - Phase 0B: deterministic synthetic-only manifest/snapshot generation through the real PR #14 audit path; fail-fast environment or mounted-secret configuration; Terraform for a dedicated cluster-scoped custom role/user with collection-only `FIND`, `INSERT`, `UPDATE`.
 - Phase 1: point-in-time feature filtering at each stage prediction time; chronological train/validation/test splits; five separately trained O2A/FM/Prep/WT/LM ridge models; snapshot-bound artifact serialization; MAE/RMSE/MAPE/bias evaluation; model-backed inference endpoint.
@@ -58,7 +60,35 @@ The adapter requests strict JSON Schema output, validates all five stage predict
 
 The manual `workflow_dispatch` workflow `.github/workflows/openai-shadow-e2e.yml` exercises the real Responses API through the FastAPI comparison route using synthetic features and a synthetic local reference model. It validates API connectivity and integration contracts only; it does not measure ETA accuracy or authorize rollout. This live workflow has **not yet been run**. It requires the `OPENAI_API_KEY` Actions secret and `DELIVERY_ETA_OPENAI_MODEL` Actions variable.
 
-**Latest main verification:** CI run [#66](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49686506939) for merge commit `c183c144a03462e639869a40537000af60e6a7fa` passed 134 unit/API tests on each of Python 3.11 and 3.12, synthetic onboarding, dataset profiler, temporal baseline, benchmark packaging, Terraform formatting/validation and Docker build.
+**PR #17 merge verification:** CI run [#66](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49686506939) for merge commit `c183c144a03462e639869a40537000af60e6a7fa` passed 134 unit/API tests on each of Python 3.11 and 3.12, synthetic onboarding, dataset profiler, temporal baseline, benchmark packaging, Terraform formatting/validation and Docker build.
+
+## Runtime model-artifact and inference hardening (PR #19; merged)
+
+PR #19 merged into `main` as `53920ed0c11230c2ba3353d19a9b21552f889c6c`. The runtime bundle loader now performs one bounded read (64 MiB maximum), rejects duplicate JSON keys and non-finite constants, and validates exact bundle/model fields, snapshot SHA-256 lineage, feature partitions, scaling metadata and coefficient-vector structure. The local serving adapter validates model version and snapshot lineage. Stage inference requests are bounded to 512 features per stage and finite numeric magnitudes no greater than 1e9.
+
+The pull-request CI run [#69](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49688005296) passed 146 unit/API tests on each of Python 3.11 and 3.12, plus the synthetic onboarding, profiler/baseline, Terraform and Docker gates. Post-merge CI run #70 passed on the merge commit.
+
+## Operator approval-reference input gate (PR #20; merged)
+
+PR #20 merged into `main` as `b04d901381525f157bfeb76c540a4e7879027966`. Operator-approved training now requires an array-like collection of at least four non-empty, distinct approval references after whitespace normalization. Scalar strings and duplicate references are rejected. This validates the input shape only; it does not authenticate approvers, verify authorization or replace the independent approval process. Training readiness remains subject to independent data and model review, and promotion remains disabled.
+
+The pull-request CI run [#72](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49688480296) passed 148 unit/API tests on each Python version. Post-merge CI run #73 passed on the resulting main commit.
+
+## Label-availability-aware temporal validation (PR #21; merged)
+
+PR #21 merged into `main` as `84b35d9bfab0786edd50777761acc51277f7306c`. Stage durations continue to use source `event_time`, but each trigger's prediction timestamp now reflects availability using `max(event_time, ingested_at)`. The WT prediction trigger waits until both courier-arrival and food-ready events are available. Each target row records `label_available_at`.
+
+Temporal splitting now enforces:
+- Training labels must be available by `validation_start`.
+- Validation labels must be available by `test_start`.
+- Labels already available at their prediction time are excluded.
+- Label-embargo and pre-known-label exclusions are reported per stage.
+
+Operator-approved training requires `ingested_at` on every lifecycle event and an ingested `order_created` event for each order. Synthetic fixtures may omit `ingested_at` and use `event_time` as a zero-latency test proxy. This is a contract/evaluation correction, not evidence that real operator data has passed validation.
+
+The pull-request CI run [#76](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49689651004) passed 151 unit/API tests on each of Python 3.11 and 3.12. Post-merge CI run [#77](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49689866359) passed on the merge commit.
+
+**Latest main commit:** `84b35d9bfab0786edd50777761acc51277f7306c`.
 
 ### Live external status and blockers
 
@@ -67,7 +97,7 @@ The manual `workflow_dispatch` workflow `.github/workflows/openai-shadow-e2e.yml
 - One access-list entry is `106.51.162.220/32`; no permanent unrestricted CIDR was added.
 - No approved real operator event export/manifest was found or supplied in this task. Real operator record count ingested remains zero.
 - `MONGODB_URI`, `DELIVERY_ETA_INGESTION_TOKEN`, deployment model bundle, production egress/network restrictions and routing/GPS provider credentials are not configured in a deployed runtime.
-- The file-backed registry is single-host only; it now rejects production promotion unless operator-approved data, verified snapshot, calibration, operational sign-off and four approval references are explicitly recorded. Those references still require independent verification. Monitoring and retraining decisions are primitives, not a hosted alerting/scheduler integration. The OpenAI shadow adapter and comparison endpoint are implemented, but the credentialed live E2E workflow has not been run and no production shadow deployment/evaluation exists. Live GPS persistence, route-provider integration and fleet-scale optimization still require real provider/system integration.
+- The file-backed registry is single-host only; it rejects production promotion unless operator-approved data, verified snapshot, calibration, operational sign-off and at least four distinct approval references are recorded. Those references still require independent verification. Monitoring and retraining decisions are primitives, not a hosted alerting/scheduler integration. The OpenAI shadow adapter and comparison endpoint are implemented, but the credentialed live E2E workflow has not been run and no production shadow deployment/evaluation exists. Live GPS persistence, route-provider integration and fleet-scale optimization still require real provider/system integration.
 
 See [Phase 0–5 runbook](operations/PHASE_0_TO_5_RUNBOOK.md), [Atlas Terraform](../../terraform/atlas/README.md) and [credential rotation runbook](operations/ATLAS_CREDENTIAL_ROTATION.md).
 
@@ -100,11 +130,11 @@ The event CSV audit is a structural diagnostic only. It does not certify event s
 3. GitHub Actions repository/environment secrets are not configured for the external integration gates; the available GitHub connector cannot manage the Actions secrets API. The manual OpenAI shadow E2E workflow requires `OPENAI_API_KEY` as a secret and `DELIVERY_ETA_OPENAI_MODEL` as a variable.
 4. Manifest approval references are not an approval workflow. Data-owner, privacy, semantic and point-in-time approvals must be independently verified. The new local snapshot audit verifies bytes, row count and structural/source mappings; it does not prove authorization or the truth of those approvals.
 5. Event semantics still require operator sign-off, especially food-ready vs pickup-ready vs physical handover, reassignments, cancellations, customer-unavailable outcomes and batching.
-6. Historical feature availability, event-time/ingestion-time provenance and late-arrival/idempotency rules must be confirmed against the real operator source systems.
+6. Historical feature availability, event-time/ingestion-time provenance and late-arrival/idempotency rules must still be confirmed against the real operator source systems. The code now preserves event availability for stage triggers and label cutoffs, but those semantics have not yet been verified against an operator export.
 7. The snapshot audit only reads a bounded local CSV; no approved durable raw-snapshot object-store workflow, scalable bulk ingestion or operator-derived point-in-time feature dataset exists. The stage-training, five-stage serving and OpenAI shadow-comparison contracts are implemented with synthetic/fake-provider validation, but no operator-trained and validated model bundle, online feature store, live routing/GPS integration, production shadow deployment, dispatch integration or cloud deployment exists.
 8. No production calibration, customer compliance, conversion lift or Bengaluru-specific traffic validation exists.
 
-## Next milestone — Operator data onboarding and point-in-time feature foundation
+## Next milestone — Real operator data acceptance and stage-model evaluation
 
 The snapshot-verification code path was merged into `main` in PR #14, but the operator-data acceptance gate still requires a genuine export. Once one is made available through an approved channel:
 
@@ -112,15 +142,15 @@ The snapshot-verification code path was merged into `main` in PR #14, but the op
 2. Validate the immutable manifest and run `audit-intake-snapshot` against the exact local CSV; resolve checksum, row-count, column, mapping, chronology and lifecycle warnings.
 3. Record only the aggregate audit report in Atlas after the manifest is registered; retain the raw snapshot in the operator-approved storage system, outside Git and MongoDB.
 4. Agree event semantics, late-arrival, duplicate, reassignment, cancellation and batching policies with the operator.
-5. Build deterministic, point-in-time stage datasets with source snapshot and feature-logic lineage.
-6. Add leakage, temporal split, cancellation/censoring and reassignment regression checks.
-7. Publish data-quality, stage-support and readiness evidence before stage-model training.
+5. Build deterministic stage datasets using the merged event-availability prediction timestamps and label-availability embargoes; inspect per-stage excluded-label counts and retained support.
+6. Verify cancellation/censoring, reassignment, late-arrival, event-time/ingestion-time and feature-availability semantics against the operator's source definitions.
+7. Train stage baselines only after support and point-in-time checks pass; compare on identical chronological holdouts and publish segment-level MAE/RMSE/bias and calibration evidence.
 
 **Exit criterion:** an operator-approved, reproducible dataset snapshot supports the agreed stage targets and prediction-time features with no unresolved critical leakage or lifecycle-semantic issues. The snapshot-audit result alone is not the exit criterion.
 
 ## Subsequent roadmap
 
-- **Phase 1:** stage-wise zone/hour and linear baselines, LightGBM candidates, temporal slice evaluation, explainability, model packaging and local inference contract.
+- **Phase 1:** stage-wise zone/hour and linear baselines, LightGBM candidates, operator-data-backed temporal evaluation, explainability, model packaging and local inference contract. The synthetic/contract implementation and label-availability-aware split logic are merged; real operator data and validation remain outstanding.
 - **Phase 2:** routing adapter, event-driven post-order state, GPS freshness/reassignment handling, ETA revision/smoothing and shadow-mode observability.
 - **Phase 3:** calibrated probabilistic outputs, segment support rules, percentile policy and auditable rollout/rollback.
 - **Phase 4:** bounded spatial candidate generation, ETA/uncertainty scoring, dispatch/batching experiments and safe fallback.
