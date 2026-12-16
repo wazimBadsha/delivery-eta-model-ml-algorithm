@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Sequence as RuntimeSequence
 import math
+from collections.abc import Sequence as RuntimeSequence
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -93,7 +93,10 @@ def train_stage_bundle(
     if data_classification == "operator_approved":
         if not approvals_acknowledged:
             raise ValueError("operator training requires explicit acknowledgement.")
-        if isinstance(approval_references, (str, bytes)) or not isinstance(approval_references, RuntimeSequence):
+        if (
+            isinstance(approval_references, (str, bytes))
+            or not isinstance(approval_references, RuntimeSequence)
+        ):
             raise ValueError("approval references must be supplied as an array of opaque identifiers.")
         if len(approval_references) < 4:
             raise ValueError("operator training requires at least four approval references.")
