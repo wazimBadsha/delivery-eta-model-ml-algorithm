@@ -64,6 +64,94 @@ class PhaseOneTests(unittest.TestCase):
         self.assertTrue(split["train"] and split["validation"] and split["test"])
         self.assertLess(max(r["prediction_at"] for r in split["train"]), min(r["prediction_at"] for r in split["validation"]))
 
+
+    def test_stage_prediction_and_label_availability_use_ingested_at(self):
+        orders, events = training_fixture()
+        for event in events:
+            event_time = datetime.fromisoformat(event["event_time"])
+            event["ingested_at"] = (event_time + timedelta(minutes=2)).isoformat()
+
+        # The courier-arrival event is delayed until after pickup is already ingested.
+        delayed_arrival = next(
+            event for event in events
+            if event["order_id"] == "order-0000"
+            and event["event_type"] == "courier_arrived_restaurant"
+        )
+        delayed_arrival["ingested_at"] = (BASE + timedelta(minutes=45)).isoformat()
+
+        datasets = build_stage_datasets(orders, events)
+        self.assertEqual(
+            datasets["O2A"][0]["prediction_at"],
+            (BASE + timedelta(minutes=2)).isoformat(),
+        )
+        self.assertEqual(
+            datasets["O2A"][0]["label_available_at"],
+            (BASE + timedelta(minutes=4)).isoformat(),
+        )
+        self.assertEqual(
+            datasets["WT"][0]["prediction_at"],
+            (BASE + timedelta(minutes=45)).isoformat(),
+        )
+        self.assertEqual(
+            datasets["WT"][0]["label_available_at"],
+            (BASE + timedelta(minutes=20)).isoformat(),
+        )
+
+        split = temporal_split(
+            datasets["WT"],
+            (BASE + timedelta(hours=45)).isoformat(),
+            (BASE + timedelta(hours=75)).isoformat(),
+        )
+        self.assertIn(
+            "order-0000",
+            {row["order_id"] for row in split["excluded_label_known_at_prediction"]},
+        )
+
+    def test_temporal_split_embargoes_labels_until_fit_cutoffs(self):
+        examples = [
+            {
+                "order_id": "train-known",
+                "prediction_at": (BASE + timedelta(hours=1)).isoformat(),
+                "label_available_at": (BASE + timedelta(hours=2)).isoformat(),
+            },
+            {
+                "order_id": "train-late-label",
+                "prediction_at": (BASE + timedelta(hours=2)).isoformat(),
+                "label_available_at": (BASE + timedelta(days=2)).isoformat(),
+            },
+            {
+                "order_id": "validation-known",
+                "prediction_at": (BASE + timedelta(days=2, hours=1)).isoformat(),
+                "label_available_at": (BASE + timedelta(days=3)).isoformat(),
+            },
+            {
+                "order_id": "validation-late-label",
+                "prediction_at": (BASE + timedelta(days=2, hours=2)).isoformat(),
+                "label_available_at": (BASE + timedelta(days=5)).isoformat(),
+            },
+            {
+                "order_id": "test",
+                "prediction_at": (BASE + timedelta(days=6)).isoformat(),
+                "label_available_at": (BASE + timedelta(days=6, hours=1)).isoformat(),
+            },
+        ]
+        split = temporal_split(
+            examples,
+            (BASE + timedelta(days=1)).isoformat(),
+            (BASE + timedelta(days=4)).isoformat(),
+        )
+        self.assertEqual([row["order_id"] for row in split["train"]], ["train-known"])
+        self.assertEqual([row["order_id"] for row in split["validation"]], ["validation-known"])
+        self.assertEqual([row["order_id"] for row in split["test"]], ["test"])
+        self.assertEqual(
+            [row["order_id"] for row in split["excluded_train_label_unavailable_at_validation_start"]],
+            ["train-late-label"],
+        )
+        self.assertEqual(
+            [row["order_id"] for row in split["excluded_validation_label_unavailable_at_test_start"]],
+            ["validation-late-label"],
+        )
+
     def test_five_models_serialize_load_and_predict(self):
         orders, events = training_fixture()
         datasets = build_stage_datasets(orders, events)
