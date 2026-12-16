@@ -129,7 +129,7 @@ The report explicitly records `real_operator_records_ingested=0` and keeps train
 
 ## Train the five stage models
 
-Prepare a JSON file containing `snapshot_sha256`, `data_classification`, `orders`, and canonical `events`. Each order must provide `features` and a per-feature `feature_available_at` timestamp. Training filters every feature against each stage prediction time, then uses disjoint chronological train/validation/test cutoffs.
+Prepare a JSON file containing `snapshot_sha256`, `data_classification`, `orders`, and canonical `events`. Each order must provide `features` and a per-feature `feature_available_at` timestamp. Event rows contain `event_time` and, for operator-approved data, `ingested_at`. Stage prediction features are filtered at the time the trigger event became available. Training and validation splits also embargo target labels until their target-event ingestion timestamps are available at the corresponding fit cutoff. Synthetic fixtures may omit `ingested_at` and use `event_time` as a zero-latency proxy; operator-approved data may not.
 
 ```bash
 delivery-eta-train /secure/datasets/point-in-time.json \
