@@ -69,9 +69,18 @@ The public-data benchmark is reproducible through the GitHub Actions workflow. I
 - Prefer measured operational value over model complexity.
 
 
-## Phase 0–5 engineering modules
+## Phase 0–5 engineering foundations
 
-The next engineering slice adds a synthetic-only operator onboarding smoke test, fail-fast runtime secret loading, Terraform for a collection-scoped Atlas runtime identity, point-in-time O2A/FM/Prep/WT/LM dataset construction and five separate ridge models, a model-backed inference contract, quantile calibration and promise-window policy, late-event/GPS/routing primitives, constrained courier assignment/batching, a versioned file model registry, drift/health/retraining decision utilities and resilience controls.
+The repository now contains synthetic/contract-tested engineering foundations across Phases 0–5. These include:
+
+- **Phase 0:** synthetic operator onboarding, manifest/snapshot audit contracts, fail-fast runtime configuration and Atlas least-privilege Terraform definitions.
+- **Phase 1:** point-in-time O2A/FM/Prep/WT/LM dataset construction, temporal label-availability embargoes, five separate ridge-model contracts and model-backed inference.
+- **Phase 2:** an event ledger, lifecycle-state reduction, GPS freshness validation, routing interface/Haversine fallback and dynamic remaining-ETA composition.
+- **Phase 3:** residual quantile calibration, pinball-loss/coverage evaluation and support-gated promise-window policy.
+- **Phase 4:** constrained courier assignment and two-/three-order batching primitives.
+- **Phase 5:** checksum-bound model registry, drift/service-health and retraining-decision utilities, resilience primitives, health/readiness endpoints and Docker packaging.
+
+**Implementation boundary:** these modules are implemented and tested using synthetic data and contract-level tests. They are not proof of an operator-trained model or production integration. No approved real operator dataset has passed the project acceptance gate; no production-trained stage model, production shadow deployment or customer ETA promise is authorized. Atlas Terraform definitions have not been applied to provision the dedicated least-privilege runtime identity.
 
 Run the synthetic intake flow:
 
@@ -94,26 +103,45 @@ The five-stage serving route is enabled only when `DELIVERY_ETA_MODEL_BUNDLE_PAT
 **Boundary:** synthetic/contract runs are engineering evidence, not operator data. The Atlas Terraform is not applied, no least-privilege user has been created, and no real operator records have been ingested. See [Project Status](docs/STATUS.md).
 
 
-#Sandbox test output
-8 / 8
-Offline provider contract tests passed
+## Sandbox Provider Validation
 
-Python 3.13.5 · Exit code 0 · 0 failures
-Validation	Result
-Five-stage ETA composition	PASS
-Structured JSON schema	PASS
-Feature allowlisting	PASS
-Sensitive feature exclusion	PASS
-Quota-error diagnostics and redaction	PASS
-Incomplete response handling	PASS
-Invalid prediction rejection	PASS
-Malformed JSON rejection	PASS
+**Offline provider-contract result: 8/8 passed.**
 
-## Author & Links
+| Environment | Result |
+|---|---|
+| Python | 3.13.5 |
+| Tests passed | 8 |
+| Tests failed | 0 |
+| Exit code | 0 |
+| Execution mode | Offline fake OpenAI Responses client |
 
-Created by **Badhusha K** (Senior Full Stack, Distributed Systems & AI Engineer).
+Coverage includes five-stage ETA composition, strict JSON Schema request configuration, feature allowlisting, sensitive-feature exclusion, provider-error diagnostics/redaction, incomplete responses, invalid predictions and malformed JSON.
 
-- GitHub: https://github.com/wazimBadsha
-- LinkedIn: https://www.linkedin.com/in/badhushak
-- Medium: https://medium.com/@muhammadbadhusha
-- X: https://x.com/badhusha0071
+**Scope:** this validates the provider implementation against a simulated Responses client. It does not prove live OpenAI connectivity, live model quality, operator-data readiness or production ETA accuracy. The run used no API key and made no external provider request.
+
+Evidence: [detailed sandbox validation report](reports/evidence/sandbox-openai-shadow-validation-2026-12-16.md), [machine-readable JSON](reports/evidence/sandbox-openai-shadow-validation-2026-12-16.json) and [raw test output](reports/evidence/sandbox-test-output-2026-12-16.txt).
+
+### Live OpenAI shadow integration status
+
+The GitHub UAT workflow executed `python scripts/run_openai_shadow_e2e.py` against the configured `uat` environment. The request reached OpenAI, but the provider rejected it with HTTP `429`, type `insufficient_quota` and code `credit_balance_exhausted`. The API surfaced this as its upstream-comparison `502`.
+
+**Status: implemented, but live inference is blocked by the OpenAI API organization's exhausted credit balance.** No successful live prediction was obtained. Re-run the UAT workflow after the API billing balance is replenished.
+
+[View the live UAT workflow and sanitized evidence](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49695751965).
+
+The shadow adapter uses synthetic, explicitly allowlisted features and remains uncalibrated and ineligible for customer promises. This connectivity smoke test is not an ETA accuracy evaluation.
+
+## Project case study and public showcase
+
+- [Technical project case study](docs/showcase/PROJECT_CASE_STUDY.md)
+- [Public showcase strategy and platform drafts](docs/showcase/PUBLIC_SHOWCASE_CAMPAIGN.md)
+
+## Author
+
+**Badhusha K**  
+Senior Software Engineer | Distributed Systems | AI/ML Engineering
+
+- [GitHub](https://github.com/wazimBadsha)
+- [LinkedIn](https://www.linkedin.com/in/badhushak)
+- [Medium](https://medium.com/@muhammadbadhusha)
+- [X](https://x.com/badhusha0071)
