@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-12-16",
+  "repository": "wazimBadSha/delivery-eta-model-ml-algorithm",
+  "source_commit": "9e24d547b6d1a0a9a8ff98c4983e6af7cb90aa03",
+  "sandbox": {
+    "python_version": "3.13.5",
+    "command": "PYTHONPATH=src python -m unittest discover -s tests -v",
+    "exit_code": 0,
+    "tests_run": 8,
+    "passed": 8,
+    "failed": 0,
+    "mode": "offline_fake_responses_client",
+    "api_key_loaded": false,
+    "external_provider_request_made": false,
+    "real_operator_data_used": false,
+    "scope": "production model_providers.py fetched from source commit; stage names supplied by an isolated compatibility shim"
+  },
+  "repository_ci": {
+    "run_id": 49695751854,
+    "url": "https://github.com/wazimBadsha/delivery-eta-model-ml-algorithm/actions/runs/49695751854",
+    "conclusion": "success",
+    "python_3_11_tests": 151,
+    "python_3_12_tests": 151,
+    "terraform_validation": "success",
+    "docker_build": "success"
+  },
+  "live_uat_smoke": {
+    "run_id": 49695751965,
+    "url": "https://github.com/wazimBadsha/delivery-eta-model-ml-algorithm/actions/runs/49695751965",
+    "script_executed": "python scripts/run_openai_shadow_e2e.py",
+    "conclusion": "failure",
+    "api_http_status": 502,
+    "provider_http_status": 429,
+    "provider_error_type": "insufficient_quota",
+    "provider_error_code": "credit_balance_exhausted",
+    "provider_request_id": "req_ac51e84e2bb44efab0d796017e15ad28",
+    "real_operator_data_used": false,
+    "customer_promise_eligible": false,
+    "live_prediction_obtained": false
+  },
+  "readiness": {
+    "offline_provider_contract_tests": "passed",
+    "repository_ci": "passed",
+    "live_openai_shadow_integration": "blocked_by_api_credits",
+    "production_eta_validation": "not_performed",
+    "customer_promise_eligible": false
+  }
+}
