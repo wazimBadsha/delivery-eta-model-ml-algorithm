@@ -1,0 +1,14 @@
+test_incomplete_response_reports_reason_and_id (test_sandbox_provider.SandboxProviderTests.test_incomplete_response_reports_reason_and_id) ... ok
+test_only_allowlisted_features_are_sent (test_sandbox_provider.SandboxProviderTests.test_only_allowlisted_features_are_sent) ... ok
+test_quota_error_metadata_is_preserved_and_raw_body_is_not (test_sandbox_provider.SandboxProviderTests.test_quota_error_metadata_is_preserved_and_raw_body_is_not) ... ok
+test_rejects_invalid_numeric_prediction (test_sandbox_provider.SandboxProviderTests.test_rejects_invalid_numeric_prediction) ... ok
+test_rejects_malformed_structured_output (test_sandbox_provider.SandboxProviderTests.test_rejects_malformed_structured_output) ... ok
+test_rejects_missing_allowlisted_features_before_request (test_sandbox_provider.SandboxProviderTests.test_rejects_missing_allowlisted_features_before_request) ... ok
+test_request_uses_strict_schema_and_small_model_effort (test_sandbox_provider.SandboxProviderTests.test_request_uses_strict_schema_and_small_model_effort) ... ok
+test_successful_response_composes_five_stage_eta (test_sandbox_provider.SandboxProviderTests.test_successful_response_composes_five_stage_eta) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.001s
+
+OK
+EXIT_CODE=0
