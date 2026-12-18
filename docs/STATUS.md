@@ -157,3 +157,14 @@ The snapshot-verification code path was merged into `main` in PR #14, but the op
 - **Phase 5:** SLOs, alerts, model registry, retraining/promotion workflow, drift governance, cost/capacity review, privacy controls and multi-city rollout.
 
 Do not skip gates because a calendar window has passed. Do not promote a model using synthetic data, public-data proxies or a global metric alone.
+
+
+## Verified checkpoint — 18 December 2026 (PR #28 post-merge)
+
+The current `main` commit is `c8a25c5ff32855a27662d7e172ccf43e3fedf52d` (PR #28 merge). The post-merge CI workflow [#49915815536](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49915815536) completed successfully: both Python 3.11 and 3.12 jobs passed unit/API tests, synthetic onboarding, profiler, temporal baseline, benchmark packaging, Terraform validation and Docker build. This is repository CI evidence only.
+
+**Correction to the earlier OpenAI status wording:** the credentialed workflow has in fact been run. Its last verified attempt remains [OpenAI Shadow Model E2E run #49695751965](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/49695751965), which reached the provider and failed with HTTP 429 `insufficient_quota` / `credit_balance_exhausted`; no model prediction was returned. Do not describe the live workflow as “not yet run.” It is “attempted; blocked by provider quota.” Repository CI success does not change this external result.
+
+The provider-quota recovery procedure and separate smoke-test acceptance criteria are documented in [OpenAI Shadow UAT recovery runbook](OPENAI_SHADOW_UAT_RECOVERY.md). Issue [#29](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/issues/29) remains the owner-facing blocker. Current official OpenAI guidance distinguishes credit exhaustion and spend/usage limits from transient rate limiting; a quota/spend failure must not be retried as if it were a transient rate-limit event.
+
+The PR #28 merge advances documentation only. It does not satisfy the OpenAI quota gate, real operator-data acceptance, model accuracy validation, Atlas least-privilege provisioning, live routing/GPS integration or production deployment ownership. No production model or customer promise is authorized.
