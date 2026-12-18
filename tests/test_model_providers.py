@@ -62,6 +62,18 @@ class OpenAIShadowProviderTests(unittest.TestCase):
         self.assertEqual(call["max_output_tokens"], 512)
         self.assertEqual(set(call["text"]["format"]["schema"]["properties"]["stage_predictions_minutes"]["required"]), set(STAGES))
 
+    def test_rejects_invalid_feature_allowlist_at_construction(self):
+        for allowlist in ((), ("zone", 7), ("",), ("x" * 65,)):
+            with self.subTest(allowlist=allowlist):
+                with self.assertRaises(ValueError):
+                    OpenAIShadowEtaProvider(self.client, "configured-test-model", allowlist)
+
+    def test_rejects_non_string_feature_keys_before_network_call(self):
+        payload = {stage: {"zone": "urban", ("malformed",): "value"} for stage in STAGES}
+        with self.assertRaisesRegex(ValueError, "feature names must be non-empty strings"):
+            self.provider.predict(payload)
+        self.assertEqual(self.client.responses.calls, [])
+
     def test_rejects_missing_allowlisted_features_before_network_call(self):
         with self.assertRaisesRegex(ValueError, "no values from the external-model feature allowlist"):
             self.provider.predict({stage: {"customer_id": "private"} for stage in STAGES})
