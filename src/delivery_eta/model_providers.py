@@ -109,9 +109,11 @@ class OpenAIShadowEtaProvider:
     def __init__(self, client: _OpenAIClient, model: str, feature_allowlist: tuple[str, ...] | list[str]) -> None:
         if not model or len(model) > 128 or any(character.isspace() for character in model):
             raise ValueError("a valid OpenAI model identifier is required.")
-        allowed = tuple(dict.fromkeys(feature_allowlist))
-        if not allowed:
+        if not isinstance(feature_allowlist, (tuple, list)) or not feature_allowlist:
             raise ValueError("at least one explicitly approved feature is required.")
+        if any(not isinstance(name, str) or not name or len(name) > 64 for name in feature_allowlist):
+            raise ValueError("approved feature names must be non-empty strings up to 64 characters.")
+        allowed = tuple(dict.fromkeys(feature_allowlist))
         self.client = client
         self.model = model
         self.feature_allowlist = frozenset(allowed)
@@ -126,10 +128,10 @@ class OpenAIShadowEtaProvider:
                 raise ValueError(f"features for stage {stage} must be an object.")
             selected: dict[str, int | float | str] = {}
             for name, value in values.items():
+                if not isinstance(name, str) or not name or len(name) > 64:
+                    raise ValueError("feature names must be non-empty strings up to 64 characters.")
                 if name not in self.feature_allowlist:
                     continue
-                if not isinstance(name, str) or not name or len(name) > 64:
-                    raise ValueError("approved feature names must be non-empty strings up to 64 characters.")
                 if isinstance(value, bool) or not isinstance(value, (int, float, str)):
                     raise ValueError(f"approved feature {name} must be a scalar number or string.")
                 if isinstance(value, (int, float)):
