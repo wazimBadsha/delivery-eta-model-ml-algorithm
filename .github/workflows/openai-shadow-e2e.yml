@@ -2,6 +2,12 @@ name: OpenAI Shadow Model E2E
 
 on:
   workflow_dispatch:
+    inputs:
+      confirm_provider_cost:
+        description: "Confirm this run may incur OpenAI API charges and uses synthetic-only features"
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
@@ -23,6 +29,11 @@ jobs:
       DELIVERY_ETA_OPENAI_DATA_APPROVED: "true"
       DELIVERY_ETA_OPENAI_FEATURE_ALLOWLIST: "order_hour,distance_km,zone"
     steps:
+      - name: Require explicit cost and synthetic-data confirmation
+        env:
+          CONFIRM_PROVIDER_COST: ${{ inputs.confirm_provider_cost }}
+        run: |
+          test "$CONFIRM_PROVIDER_COST" = "true" || { echo "::error::Re-dispatch with confirm_provider_cost=true only after confirming usable quota, model access, authorization and possible API charges."; exit 1; }
       - name: Checkout
         uses: actions/checkout@v4
       - name: Set up Python
