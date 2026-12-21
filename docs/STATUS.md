@@ -183,3 +183,8 @@ GitHub reports main as unprotected with no required status-check enforcement. Th
 - The credentialed live-provider workflow is an explicitly authorized UAT smoke test, not a required repository build. Automatic execution on relevant `main` pushes can create repeated provider failures while quota/model access is blocked. This follow-up proposes restricting it to manual `workflow_dispatch`; standard CI continues to validate offline provider/API contracts.
 - This trigger change does not fix quota, prove live connectivity, or change the adapter. Manual dispatch remains gated on project-owner confirmation of usable credits, model access and UAT authorization.
 - Real operator export, immutable manifest, approved event semantics, prediction-time feature provenance, independent privacy/data-owner approval, routing/GPS feeds and deployment ownership remain outstanding. Public Zomato data and synthetic fixtures remain research/demo only.
+
+
+## Follow-up hardening proposal — explicit live-UAT cost confirmation
+
+A stacked follow-up to PR #33 adds a required boolean `confirm_provider_cost` dispatch input, defaulting to false, and fails before checkout/dependency installation/provider invocation unless the maintainer explicitly confirms the synthetic-only payload and possible API charges. This is an accidental-invocation guard, not proof of billing quota, model access, data approval or production authorization. The live workflow must still only run after the project owner confirms those external prerequisites. PR #33 CI run [#50685620601](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/50685620601) passed on Python 3.11 and 3.12 for the standard CI workflow; it does not execute the live OpenAI workflow.
