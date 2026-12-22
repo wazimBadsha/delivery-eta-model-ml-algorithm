@@ -188,3 +188,8 @@ GitHub reports main as unprotected with no required status-check enforcement. Th
 ## Follow-up hardening proposal — explicit live-UAT cost confirmation
 
 A stacked follow-up to PR #33 adds a required boolean `confirm_provider_cost` dispatch input, defaulting to false, and fails before checkout/dependency installation/provider invocation unless the maintainer explicitly confirms the synthetic-only payload and possible API charges. This is an accidental-invocation guard, not proof of billing quota, model access, data approval or production authorization. The live workflow must still only run after the project owner confirms those external prerequisites. PR #33 CI run [#50685620601](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/50685620601) passed on Python 3.11 and 3.12 for the standard CI workflow; it does not execute the live OpenAI workflow.
+
+
+## OpenAI UAT workflow secret scoping hardening — 23 December 2026
+
+The live-provider workflow keeps the manual dispatch confirmation as its first step. The OpenAI API key and configured model are now exposed only to the credential-presence check and the single step that executes the synthetic FastAPI shadow smoke test; they are not placed in job-wide environment variables and are not inherited by checkout, runtime setup, dependency installation or artifact-upload steps. This narrows accidental exposure within the job but does not replace GitHub Environment approval, secret rotation, quota/model-access confirmation or UAT authorization. The workflow still uses synthetic-only feature values, and a successful run would prove connectivity/contract behavior only.
