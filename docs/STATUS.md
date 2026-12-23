@@ -193,3 +193,13 @@ A stacked follow-up to PR #33 adds a required boolean `confirm_provider_cost` di
 ## OpenAI UAT workflow secret scoping hardening — 23 December 2026
 
 The live-provider workflow keeps the manual dispatch confirmation as its first step. The OpenAI API key and configured model are now exposed only to the credential-presence check and the single step that executes the synthetic FastAPI shadow smoke test; they are not placed in job-wide environment variables and are not inherited by checkout, runtime setup, dependency installation or artifact-upload steps. This narrows accidental exposure within the job but does not replace GitHub Environment approval, secret rotation, quota/model-access confirmation or UAT authorization. The workflow still uses synthetic-only feature values, and a successful run would prove connectivity/contract behavior only.
+
+
+## Verified checkpoint — 24 December 2026 (workflow safety contract)
+
+- `main` remains at `d6a2da634875ace4f537777c7a38478a0876347e` (PR #31 merge). Open draft PRs #32, #33 and #34 remain unmerged; no review submissions were present on PR #34 at this inspection.
+- PR #34 head `d34b187e496b963ee95b6101dbbed332c3efd680` has standard CI run [#51181855458](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/actions/runs/51181855458) completed successfully. Both Python 3.11 and 3.12 jobs passed unit/API tests, synthetic onboarding, profiler, temporal baseline, benchmark packaging, Terraform validation and Docker build. This run did not dispatch the live OpenAI workflow.
+- The proposed PR #34 workflow is manual-dispatch-only, requires `confirm_provider_cost=true` (default false), checks the guard before checkout, and scopes the OpenAI credential to the credential-check and provider-invocation steps. These are proposed branch changes and are not yet present on `main`.
+- Added offline static policy tests for the workflow contract: manual-only trigger, explicit cost confirmation, guard ordering, step-scoped credentials, and synthetic allowlist/artifact boundaries. These tests do not call OpenAI or access secrets. They require PR CI to execute before the change can be considered validated.
+- No human review or merge is recorded. The live provider quota/model-access blocker in [issue #29](https://github.com/wazimBadSha/delivery-eta-model-ml-algorithm/issues/29) remains unresolved. No live UAT was dispatched.
+- Representative operator export/manifest, approved event semantics, point-in-time feature provenance, independent privacy/data-owner approval, least-privilege Atlas runtime identity, routing/GPS feeds and deployment ownership remain outstanding. Public Zomato data and synthetic fixtures remain research/demo only.
