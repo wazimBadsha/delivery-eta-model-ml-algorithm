@@ -1,14 +1,13 @@
 name: OpenAI Shadow Model E2E
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/openai-shadow-e2e.yml"
-      - "src/delivery_eta/api.py"
-      - "src/delivery_eta/model_providers.py"
-      - "scripts/run_openai_shadow_e2e.py"
   workflow_dispatch:
+    inputs:
+      confirm_provider_cost:
+        description: "Confirm this run may incur OpenAI API charges and uses synthetic-only features"
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
@@ -23,13 +22,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: uat
-    env:
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      DELIVERY_ETA_OPENAI_MODEL: ${{ vars.DELIVERY_ETA_OPENAI_MODEL }}
-      DELIVERY_ETA_OPENAI_SHADOW_ENABLED: "true"
-      DELIVERY_ETA_OPENAI_DATA_APPROVED: "true"
-      DELIVERY_ETA_OPENAI_FEATURE_ALLOWLIST: "order_hour,distance_km,zone"
     steps:
+      - name: Require explicit cost and synthetic-data confirmation
+        env:
+          CONFIRM_PROVIDER_COST: ${{ inputs.confirm_provider_cost }}
+        run: |
+          test "$CONFIRM_PROVIDER_COST" = "true" || { echo "::error::Re-dispatch with confirm_provider_cost=true only after confirming usable quota, model access, authorization and possible API charges."; exit 1; }
       - name: Checkout
         uses: actions/checkout@v4
       - name: Set up Python
@@ -38,6 +36,9 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Require live provider credentials
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          DELIVERY_ETA_OPENAI_MODEL: ${{ vars.DELIVERY_ETA_OPENAI_MODEL }}
         run: |
           test -n "$OPENAI_API_KEY" || { echo "::error::Configure the OPENAI_API_KEY Actions secret."; exit 1; }
           test -n "$DELIVERY_ETA_OPENAI_MODEL" || { echo "::error::Configure the DELIVERY_ETA_OPENAI_MODEL Actions variable."; exit 1; }
@@ -46,6 +47,12 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[app,test]"
       - name: Exercise the live provider through the FastAPI comparison route
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          DELIVERY_ETA_OPENAI_MODEL: ${{ vars.DELIVERY_ETA_OPENAI_MODEL }}
+          DELIVERY_ETA_OPENAI_SHADOW_ENABLED: "true"
+          DELIVERY_ETA_OPENAI_DATA_APPROVED: "true"
+          DELIVERY_ETA_OPENAI_FEATURE_ALLOWLIST: "order_hour,distance_km,zone"
         run: python scripts/run_openai_shadow_e2e.py
       - name: Upload sanitized live integration evidence
         if: always()
