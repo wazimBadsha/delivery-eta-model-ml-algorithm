@@ -145,3 +145,7 @@ Senior Software Engineer | Distributed Systems | AI/ML Engineering
 - [LinkedIn](https://www.linkedin.com/in/badhushak)
 - [Medium](https://medium.com/@muhammadbadhusha)
 - [X](https://x.com/badhusha0071)
+
+## Provider configuration validation
+
+The optional OpenAI shadow adapter validates its configured model identifier at construction time. Non-string, empty, whitespace-containing and oversized values are rejected with a controlled `ValueError` before any provider request. This is configuration-shape validation only; it does not verify that a model is enabled for an API project or that usable quota exists. See [provider configuration acceptance](docs/OPENAI_PROVIDER_CONFIGURATION_ACCEPTANCE.md).
