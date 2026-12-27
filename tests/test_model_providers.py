@@ -62,6 +62,12 @@ class OpenAIShadowProviderTests(unittest.TestCase):
         self.assertEqual(call["max_output_tokens"], 512)
         self.assertEqual(set(call["text"]["format"]["schema"]["properties"]["stage_predictions_minutes"]["required"]), set(STAGES))
 
+    def test_rejects_invalid_model_identifiers_at_construction(self):
+        for model in (7, ["configured-test-model"], object(), "", "model with spaces", "x" * 129):
+            with self.subTest(model_type=type(model).__name__):
+                with self.assertRaises(ValueError):
+                    OpenAIShadowEtaProvider(self.client, model, ("zone",))
+
     def test_rejects_invalid_feature_allowlist_at_construction(self):
         for allowlist in ((), ("zone", 7), ("",), ("x" * 65,)):
             with self.subTest(allowlist=allowlist):

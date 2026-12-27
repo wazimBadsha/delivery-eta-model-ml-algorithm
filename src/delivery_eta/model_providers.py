@@ -107,7 +107,7 @@ class OpenAIShadowEtaProvider:
     provider_name = "openai_shadow"
 
     def __init__(self, client: _OpenAIClient, model: str, feature_allowlist: tuple[str, ...] | list[str]) -> None:
-        if not model or len(model) > 128 or any(character.isspace() for character in model):
+        if not isinstance(model, str) or not model or len(model) > 128 or any(character.isspace() for character in model):
             raise ValueError("a valid OpenAI model identifier is required.")
         if not isinstance(feature_allowlist, (tuple, list)) or not feature_allowlist:
             raise ValueError("at least one explicitly approved feature is required.")
