@@ -23,18 +23,18 @@ class OpenAIWorkflowPolicyTests(unittest.TestCase):
         cls.source = WORKFLOW.read_text(encoding="utf-8")
 
     def test_live_workflow_is_manual_only(self) -> None:
-        trigger_block = self.source.split("\\npermissions:", 1)[0]
-        self.assertRegex(trigger_block, r"(?m)^on:\\s*\\n  workflow_dispatch:")
+        trigger_block = self.source.split("\npermissions:", 1)[0]
+        self.assertRegex(trigger_block, r"(?m)^on:\s*\n  workflow_dispatch:")
         self.assertNotRegex(trigger_block, r"(?m)^  (push|pull_request|schedule):")
 
     def test_cost_confirmation_is_required_and_defaults_to_false(self) -> None:
         self.assertRegex(
             self.source,
-            r"(?s)confirm_provider_cost:\\s*\\n"
-            r"\\s+description:.*\\n"
-            r"\\s+type: boolean\\s*\\n"
-            r"\\s+required: true\\s*\\n"
-            r"\\s+default: false",
+            r"(?s)confirm_provider_cost:\s*\n"
+            r"\s+description:.*\n"
+            r"\s+type: boolean\s*\n"
+            r"\s+required: true\s*\n"
+            r"\s+default: false",
         )
 
     def test_confirmation_guard_precedes_checkout_and_provider_work(self) -> None:
@@ -59,8 +59,8 @@ class OpenAIWorkflowPolicyTests(unittest.TestCase):
         ]
         self.assertEqual(len(credential_blocks), 2)
         for block in credential_blocks:
-            self.assertIn("OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}", block)
-            self.assertIn("DELIVERY_ETA_OPENAI_MODEL: ${{ vars.DELIVERY_ETA_OPENAI_MODEL }}", block)
+            self.assertIn("OPENAI_API_KEY: OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}", block)
+            self.assertIn("DELIVERY_ETA_OPENAI_MODEL: DELIVERY_ETA_OPENAI_MODEL: ${{ vars.DELIVERY_ETA_OPENAI_MODEL }}", block)
         for block in step_blocks:
             if not (
                 block.startswith("Require live provider credentials")
