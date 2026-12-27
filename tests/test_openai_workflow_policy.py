@@ -59,8 +59,8 @@ class OpenAIWorkflowPolicyTests(unittest.TestCase):
         ]
         self.assertEqual(len(credential_blocks), 2)
         for block in credential_blocks:
-            self.assertIn("OPENAI_API_KEY: OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}", block)
-            self.assertIn("DELIVERY_ETA_OPENAI_MODEL: DELIVERY_ETA_OPENAI_MODEL: ${{ vars.DELIVERY_ETA_OPENAI_MODEL }}", block)
+            self.assertIn("OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}", block)
+            self.assertIn("DELIVERY_ETA_OPENAI_MODEL: ${{ vars.DELIVERY_ETA_OPENAI_MODEL }}", block)
         for block in step_blocks:
             if not (
                 block.startswith("Require live provider credentials")
