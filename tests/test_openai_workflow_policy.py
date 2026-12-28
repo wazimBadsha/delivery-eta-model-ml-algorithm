@@ -68,6 +68,23 @@ class OpenAIWorkflowPolicyTests(unittest.TestCase):
             ):
                 self.assertNotIn("OPENAI_API_KEY", block)
 
+    def test_shadow_flags_and_feature_allowlist_are_invocation_scoped(self) -> None:
+        step_blocks = re.split(r"(?m)^      - name: ", self.source)[1:]
+        invocation_blocks = [
+            block for block in step_blocks
+            if block.startswith("Exercise the live provider through the FastAPI comparison route")
+        ]
+        self.assertEqual(len(invocation_blocks), 1)
+        for variable in (
+            'DELIVERY_ETA_OPENAI_SHADOW_ENABLED: "true"',
+            'DELIVERY_ETA_OPENAI_DATA_APPROVED: "true"',
+            'DELIVERY_ETA_OPENAI_FEATURE_ALLOWLIST: "order_hour,distance_km,zone"',
+        ):
+            self.assertIn(variable, invocation_blocks[0])
+            for block in step_blocks:
+                if block is not invocation_blocks[0]:
+                    self.assertNotIn(variable, block)
+
     def test_live_workflow_uses_synthetic_allowlist_and_sanitized_artifact(self) -> None:
         self.assertIn('DELIVERY_ETA_OPENAI_FEATURE_ALLOWLIST: "order_hour,distance_km,zone"', self.source)
         self.assertIn("name: Upload sanitized live integration evidence", self.source)
